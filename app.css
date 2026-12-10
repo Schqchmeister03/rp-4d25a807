@@ -63,3 +63,54 @@ td.san{font-weight:700;white-space:nowrap}td.n{color:var(--mut);font-size:12px;t
 .lock h2{margin:0}.lock input{background:var(--card2);color:var(--tx);border:0;border-radius:8px;padding:12px;font:inherit;width:100%}
 .lock button{padding:12px}
 .lockbtn{margin-left:8px;padding:2px 8px;font-size:12px;flex:none;background:var(--card2)}
+
+/* ===== Helles Design im Stil von 365chess ===== */
+:root{--bg:#f7f7f5;--card:#fff;--card2:#e6e6e3;--tx:#2b2b2b;--mut:#6b6b6b;--acc:#6f87b9;--bad:#c0392b;--bl:#3b6bb5;--line:#e1e1dd}
+html,body{background:var(--bg);color:var(--tx)}
+header{background:var(--bg);border-bottom:1px solid var(--line);padding-bottom:12px}
+.brand{font-family:Georgia,"Noto Serif","Times New Roman",serif;font-size:24px;font-weight:700;color:#222}
+.brand span{font-family:-apple-system,Roboto,sans-serif;color:var(--mut);font-size:13px}
+.engine{color:var(--mut)}
+.engine .dot{background:#aaa}
+.opening{color:#555;font-size:14px}
+/* Brett: blau/hell, Rahmen, Rundung */
+.boardwrap{border:3px solid #333;border-radius:8px;overflow:hidden;background:#333}
+cg-board{background-color:#eee!important;background-image:conic-gradient(#6f87b9 0 25%,#eee 0 50%,#6f87b9 0 75%,#eee 0)!important;background-size:25% 25%!important}
+.orientation-white .ranks :nth-child(odd),.orientation-white .files :nth-child(even),.orientation-black .ranks :nth-child(even),.orientation-black .files :nth-child(odd),coords.squares:nth-of-type(odd) :nth-child(even),coords.squares:nth-of-type(even) :nth-child(odd){color:#6f87b9!important}
+.orientation-white .ranks :nth-child(even),.orientation-white .files :nth-child(odd),.orientation-black .ranks :nth-child(odd),.orientation-black .files :nth-child(even),coords.squares:nth-of-type(odd) :nth-child(odd),coords.squares:nth-of-type(even) :nth-child(even){color:#eef1f8!important}
+.evalbar{background:#3a3a3a;border-radius:6px}
+#evalfill{background:#fff}
+#evaltxt{color:#999}
+/* Bedienfeld unter dem Brett */
+.controls{gap:8px;margin:14px 0 10px}
+.controls button,button,.btn{background:var(--card2);color:#4a4a4a;border-radius:10px}
+.controls button{padding:14px 0;font-size:18px}
+button.primary{background:var(--acc);color:#fff}
+.tabs button{background:var(--card2);color:#444}.tabs button.on{background:var(--acc);color:#fff}
+.movelist span.cur{background:var(--acc);color:#fff}
+.movelist i{color:var(--mut)}
+/* Karten */
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px}
+.cardhead b{font-family:Georgia,"Noto Serif",serif;font-size:16px}
+select,textarea{background:#efefec;color:var(--tx)}
+.repbar .info{background:#eaf3e2;border:1px solid #bcd7a3}
+.repbar .info.alt{background:#e8eef8;border-color:#b7c7e3}
+.line{border-bottom:1px solid var(--line)}
+td{border-bottom:1px solid var(--line)}
+tr.mv:active{background:#eceae6}
+.chip{background:#e8e8e4;color:#444}
+.item{border-bottom:1px solid var(--line)}
+.expl{border-bottom:1px solid var(--line)}
+.pos{color:#2e7d32}.neg{color:#c0392b}
+.ok{color:#2e7d32}.no{color:#c0392b}
+.star{color:#d4a017}
+.bar .b{background:#3d3d3d;color:#eee}.bar .d{background:#9a9a9a}.bar .w{background:#fff;color:#222;border:1px solid #ddd}
+.lock input{background:#efefec}
+.cg-wrap coords{font-size:11px!important;font-weight:700}
+.cg-wrap coords.ranks{left:3px!important;top:0!important;width:auto!important;height:100%!important;align-items:flex-start;z-index:2}
+.cg-wrap coords.ranks coord{transform:none!important;padding-top:2px}
+.cg-wrap coords.files{left:0!important;bottom:0!important;width:100%!important;height:auto!important;z-index:2}
+.cg-wrap coords.files coord{text-align:right;padding-right:3px;line-height:1.1}
+.cg-wrap coords{opacity:1!important}
+.orientation-white .ranks :nth-child(odd),.orientation-black .ranks :nth-child(even){color:#eef1f8!important}
+.orientation-white .ranks :nth-child(even),.orientation-black .ranks :nth-child(odd){color:#6f87b9!important}
