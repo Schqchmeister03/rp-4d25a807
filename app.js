@@ -1,0 +1,393 @@
+import {Chessground} from './chessground.min.js';
+import {Chess} from './chess.js';
+
+const $ = s => document.querySelector(s);
+const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+
+// ------------------------------------------------------------ lokale Daten (statt Server)
+let D = null;                       // entschlüsselte Repertoire-Daten
+const LS = {get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } }, set: (k, v) => localStorage.setItem(k, JSON.stringify(v))};
+function normKey(fen) {
+  const ch = new Chess(fen), p = ch.fen().split(' ');
+  return `${p[0]} ${p[1]} ${p[2]} ${p[3]}`;
+}
+const rpm = key => D.rep[key] || null;
+function evalRow(key) { return D.evals[key] || null; }
+function localPosition(fen) {
+  const ch = new Chess(fen), key = normKey(fen);
+  const turn = ch.turn();
+  const rm = rpm(key);
+  const ex = D.ex[key] ? JSON.parse(JSON.stringify(D.ex[key])) : {white: 0, draws: 0, black: 0, moves: [], offline: true};
+  for (const m of ex.moves) {
+    const c2 = new Chess(fen);
+    try { c2.move({from: m.uci.slice(0, 2), to: m.uci.slice(2, 4), promotion: m.uci[4]}); } catch (e) { continue; }
+    const k2 = normKey(c2.fen());
+    m.in_rep = !!rpm(k2) || (turn === 'w' && rm && rm.uci === m.uci);
+    const e2 = evalRow(k2);
+    if (e2) { const l = e2.lines[0]; m.eval = {}; if ('cp' in l) m.eval.cp = l.cp; if ('mate' in l) m.eval.mate = l.mate; m.eval_depth = e2.depth; }
+  }
+  const notes = LS.get('notes', {});
+  return {alts: D.alt[key] || [], explain: D.explain[key] || [], key, turn, explorer: ex, eval: evalRow(key), live: null,
+          rep: rm, note: key in notes ? notes[key] : (D.notes[key] || ''), job: null};
+}
+function localTrain() { // Wiederholungsplan wie am Mac (SM-2-light)
+  const t = LS.get('train', {});
+  for (const k of Object.keys(D.rep)) if (!t[k]) t[k] = {due: 0, interval: 0, ease: 2.5, reps: 0};
+  for (const k of Object.keys(t)) if (!D.rep[k]) delete t[k];
+  return t;
+}
+const api = async (p, o) => {
+  const u = new URL(p, 'http://x'), q = u.searchParams, m = (o && o.method) || 'GET', body = o && o.body ? JSON.parse(o.body) : {};
+  if (u.pathname === '/api/position') return localPosition(q.get('fen'));
+  if (u.pathname === '/api/repertoire') {
+    const out = Object.entries(D.rep).map(([key, r]) => {
+      const fen = key + ' 0 1', ev = evalRow(key), nk = (() => { const c = new Chess(fen); c.move({from: r.uci.slice(0, 2), to: r.uci.slice(2, 4), promotion: r.uci[4]}); return normKey(c.fen()); })();
+      const e2 = evalRow(nk);
+      return {fen, san: r.san, uci: r.uci, note: (LS.get('notes', {})[key] ?? D.notes[key]) || '', move_no: new Chess(fen).moveNumber(),
+              eval: e2 ? (({cp, mate}) => cp !== undefined ? {cp} : {mate})(e2.lines[0]) : null};
+    });
+    return {moves: out, gaps: 0};
+  }
+  if (u.pathname === '/api/train/next') {
+    const t = localTrain(), now = Date.now() / 1000;
+    const due = Object.entries(t).filter(([k, v]) => v.due <= now).sort((a, b) => a[1].due - b[1].due);
+    const total = Object.keys(t).length;
+    if (!due.length) return {done: true, total};
+    const [key] = due[0], r = D.rep[key];
+    return {done: false, fen: key + ' 0 1', uci: r.uci, san: r.san, due: due.length, total};
+  }
+  if (u.pathname === '/api/train/grade') {
+    const t = localTrain(), key = normKey(body.fen), v = t[key];
+    if (v) {
+      if (body.correct) { v.interval = v.reps === 0 ? 86400 : v.reps === 1 ? 3 * 86400 : v.interval * v.ease; v.reps++; v.ease = Math.min(3, v.ease + 0.05); }
+      else { v.interval = 600; v.reps = 0; v.ease = Math.max(1.3, v.ease - 0.2); }
+      v.due = Date.now() / 1000 + v.interval;
+    }
+    LS.set('train', t); return {ok: true};
+  }
+  if (u.pathname === '/api/note') {
+    const n = LS.get('notes', {}); n[normKey(body.fen)] = body.note; LS.set('notes', n); return {ok: true};
+  }
+  throw new Error('offline nicht verfügbar');
+};
+const post = (p, b) => api(p, {method: 'POST', body: JSON.stringify(b || {})});
+
+let hist = [{fen: START, san: null, uci: null}];
+let idx = 0;
+let orient = 'white';
+let mode = 'explore';        // explore | train
+let train = null;
+let cur = null;               // letzte Positionsdaten
+let pollT = null;
+
+const cg = Chessground($('#board'), {
+  fen: START, orientation: 'white', coordinates: true,
+  animation: {duration: 180},
+  movable: {free: false, color: 'both', showDests: true, rookCastle: false, events: {after: (o, d) => onMove(o, d)}},
+  draggable: {showGhost: true}, premovable: {enabled: false},
+  highlight: {lastMove: true, check: true},
+  drawable: {enabled: true, visible: true},
+});
+
+function dests(ch) {
+  const m = new Map();
+  for (const mv of ch.moves({verbose: true})) {
+    if (!m.has(mv.from)) m.set(mv.from, []);
+    m.get(mv.from).push(mv.to);
+  }
+  return m;
+}
+
+function fmtEval(l) {
+  if (!l) return '–';
+  if (l.mate !== undefined) return (l.mate > 0 ? '+' : '−') + '#' + Math.abs(l.mate);
+  const v = l.cp / 100;
+  return (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(2);
+}
+const cls = l => !l ? '' : (l.mate !== undefined ? (l.mate > 0 ? 'pos' : 'neg') : (l.cp > 25 ? 'pos' : l.cp < -25 ? 'neg' : ''));
+function winPct(l) {
+  if (!l) return 50;
+  if (l.mate !== undefined) return l.mate > 0 ? 100 : 0;
+  return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * l.cp)) - 1);
+}
+const fmtN = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(n >= 1e4 ? 0 : 1) + 'k' : String(n);
+const esc = s => String(s).replace(/[&<>]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'}[c]));
+
+function numbered(fen, sans, limit = 10) {
+  const ch = new Chess(fen);
+  let n = ch.moveNumber(), white = ch.turn() === 'w';
+  const out = [];
+  sans.slice(0, limit).forEach((s, i) => {
+    if (white) out.push(`${n}.${s}`); else out.push(i === 0 ? `${n}…${s}` : s);
+    if (!white) n++;
+    white = !white;
+  });
+  return out.join(' ');
+}
+
+// ------------------------------------------------------------ Brett
+function setBoard() {
+  const h = hist[idx];
+  const ch = new Chess(h.fen);
+  const lastMove = h.uci ? [h.uci.slice(0, 2), h.uci.slice(2, 4)] : undefined;
+  const allowed = mode === 'train' ? 'white' : (ch.turn() === 'w' ? 'white' : 'black');
+  cg.set({
+    fen: h.fen.split(' ')[0], turnColor: ch.turn() === 'w' ? 'white' : 'black',
+    check: ch.inCheck(), lastMove, orientation: orient,
+    movable: {color: ch.isGameOver() ? undefined : allowed, dests: dests(ch)},
+  });
+  renderMoves();
+}
+
+function renderMoves() {
+  const el = $('#moves');
+  const base = new Chess(hist[0].fen);
+  let n = base.moveNumber(), white = base.turn() === 'w';
+  let html = '';
+  hist.forEach((h, i) => {
+    if (i === 0) return;
+    if (white) html += `<i>${n}.</i>`; else if (i === 1) html += `<i>${n}…</i>`;
+    html += `<span data-i="${i}" class="${i === idx ? 'cur' : ''}">${esc(h.san)}</span>`;
+    if (!white) n++;
+    white = !white;
+  });
+  el.innerHTML = html || '<i>Startstellung</i>';
+  el.querySelectorAll('span').forEach(s => s.onclick = () => go(+s.dataset.i));
+}
+
+function go(i) {
+  idx = Math.max(0, Math.min(hist.length - 1, i));
+  setBoard();
+  if (mode === 'explore') loadPos();
+}
+
+function playUci(uci) {
+  const ch = new Chess(hist[idx].fen);
+  let mv;
+  try { mv = ch.move({from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || 'q'}); } catch (e) { return false; }
+  hist = hist.slice(0, idx + 1);
+  hist.push({fen: ch.fen(), san: mv.san, uci: mv.from + mv.to + (mv.promotion || '')});
+  idx = hist.length - 1;
+  return true;
+}
+
+function onMove(orig, dest) {
+  if (mode === 'train') return trainMove(orig + dest);
+  playUci(orig + dest);
+  setBoard();
+  loadPos();
+}
+
+// ------------------------------------------------------------ Analyse-Panel
+let reqId = 0;
+async function loadPos() {
+  clearTimeout(pollT);
+  const my = ++reqId;
+  const fen = hist[idx].fen;
+  const source = 'masters';
+  let d;
+  try { d = await api(`/api/position?fen=${encodeURIComponent(fen)}&source=${source}`); }
+  catch (e) { $('#explorer').innerHTML = `<tr><td class="muted">Fehler: ${esc(e.message)}</td></tr>`; return; }
+  if (my !== reqId) return;
+  cur = d;
+  renderPos(d);
+  if (d.job === 'pending' || d.job === 'running') pollT = setTimeout(loadPos, 2500);
+}
+
+function renderPos(d) {
+  const fen = hist[idx].fen;
+  $('#opening').textContent = d.explorer.opening ? `${d.explorer.eco || ''} ${d.explorer.opening}` : (idx === 0 ? 'Grundstellung' : '');
+  // Engine
+  const lines = d.live ? d.live.lines : (d.eval ? d.eval.lines : []);
+  const best = lines[0];
+  $('#evaltxt').textContent = fmtEval(best);
+  $('#evalfill').style.height = winPct(best) + '%';
+  let info = 'nicht gespeichert';
+  if (d.live) info = `läuft · Tiefe ${d.live.depth || '…'}`;
+  else if (d.eval) info = `Tiefe ${d.eval.depth} · ${Math.round(d.eval.secs)} s`;
+  else if (d.job === 'pending') info = 'in Warteschlange';
+  $('#enginfo').textContent = info;
+  $('#lines').innerHTML = lines.length ? lines.map(l =>
+    `<div class="line" data-u="${l.uci}"><span class="ev ${cls(l)}">${fmtEval(l)}</span><span class="pv">${esc(numbered(fen, l.san, 12))}</span></div>`).join('')
+    : '<div class="muted">Keine Engine-Daten für diese Stellung.</div>';
+  document.querySelectorAll('#lines .line').forEach(e => e.onclick = () => { if (playUci(e.dataset.u)) { setBoard(); loadPos(); } });
+  // Explorer
+  const ex = d.explorer;
+  const tot = ex.white + ex.draws + ex.black;
+  let rows = '';
+  if (ex.error) rows = `<tr><td class="muted">${esc(ex.error)}</td></tr>`;
+  for (const m of ex.moves) {
+    const g = m.white + m.draws + m.black;
+    const pw = Math.round(m.white / g * 100), pd = Math.round(m.draws / g * 100), pb = Math.max(0, 100 - pw - pd);
+    const ev = m.eval ? `<span class="chip ${cls(m.eval)}">${fmtEval(m.eval)}</span>` : '';
+    rows += `<tr class="mv" data-u="${m.uci}"><td class="san">${m.in_rep ? '<span class="star">★</span> ' : ''}${esc(m.san)}${ev}</td>
+      <td class="n">${fmtN(g)}<br>${tot ? Math.round(g / tot * 100) : 0}%</td>
+      <td><div class="bar"><div class="w" style="width:${pw}%">${pw >= 14 ? pw : ''}</div><div class="d" style="width:${pd}%">${pd >= 14 ? pd : ''}</div><div class="b" style="width:${pb}%">${pb >= 14 ? pb : ''}</div></div></td>
+      <td class="n">${m.rating || ''}</td></tr>`;
+  }
+  $('#explorer').innerHTML = rows || '<tr><td class="muted">Keine Partien.</td></tr>';
+  document.querySelectorAll('#explorer tr.mv').forEach(e => e.onclick = () => { if (playUci(e.dataset.u)) { setBoard(); loadPos(); } });
+  // Erklärungen
+  const ex2 = d.explain || [];
+  $('#explcard').style.display = ex2.length ? 'block' : 'none';
+  $('#expl').innerHTML = ex2.map(e => `<div class="expl"><b>${esc(e.san || '')}</b> ${esc(e.text)}<div class="muted"><a href="${esc(e.url)}" target="_blank" rel="noopener">${esc(e.source)}</a></div></div>`).join('');
+  // Notiz
+  if (document.activeElement !== $('#note')) $('#note').value = d.note || '';
+  // Repertoire-Leiste
+  renderRepBar(d);
+  // Pfeil
+  const shapes = [];
+  if (d.turn === 'w' && d.rep) shapes.push({orig: d.rep.uci.slice(0, 2), dest: d.rep.uci.slice(2, 4), brush: 'green'});
+  for (const a of (d.alts || [])) shapes.push({orig: a.uci.slice(0, 2), dest: a.uci.slice(2, 4), brush: a.kind === 'haupt' ? 'green' : 'blue'});
+  cg.set({drawable: {autoShapes: shapes}});
+}
+
+function renderRepBar(d) {
+  const el = $('#repbar');
+  let html = '';
+  const h = hist[idx], prev = idx > 0 ? hist[idx - 1] : null;
+  if (d.turn === 'w' && d.rep) {
+    html += `<div class="info">★ ${(d.alts||[]).some(a=>a.kind==='haupt')?'Hauptvariante 1':'Hauptvariante'}: <b>${esc(d.rep.san)}</b>${d.rep.why?`<br><span class="muted">${esc(d.rep.why)}</span>`:''}</div>
+      <div class="row"><button class="small" id="rpPlay">Zug spielen</button></div>`;
+  }
+  for (const a of (d.alts || [])) {
+    html += `<div class="info ${a.kind==='haupt'?'':'alt'}">${a.kind==='haupt'?'★':'↳'} ${esc(a.label || 'Untervariante')}: <b>${esc(a.san)}</b>${a.why?`<br><span class="muted">${esc(a.why)}</span>`:''} <button class="small" data-au="${a.uci}">Spielen</button></div>`;
+  }
+  if (d.turn === 'w' && !d.rep) {
+    html += `<div class="muted">Weiß am Zug · kein Repertoirezug in dieser Stellung.</div>`;
+  }
+  el.innerHTML = html;
+  el.querySelectorAll('[data-au]').forEach(b => b.onclick = () => { playUci(b.dataset.au); setBoard(); loadPos(); });
+  if ($('#rpPlay')) $('#rpPlay').onclick = () => { playUci(d.rep.uci); setBoard(); loadPos(); };
+}
+
+// ------------------------------------------------------------ Tabs
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.id === 'tab-' + b.dataset.tab));
+  const t = b.dataset.tab;
+  if (t === 'train') { startTrain(); } else if (mode === 'train') { mode = 'explore'; cg.set({drawable: {autoShapes: []}}); setBoard(); loadPos(); }
+  if (t === 'rep') loadRep();
+});
+
+async function loadRep() {
+  const d = await api('/api/repertoire');
+  d.moves.sort((a, b) => a.move_no - b.move_no);
+  $('#replist').innerHTML = d.moves.map(m => {
+    const e = m.eval ? `<span class="chip ${cls(m.eval)}">${fmtEval(m.eval)}</span>` : '';
+    return `<div class="item" data-f="${m.fen}"><span class="t">${esc(m.san)} ${e}${m.note ? ' · <span class="muted">' + esc(m.note.slice(0, 40)) + '</span>' : ''}</span></div>`;
+  }).join('') || '<div class="muted">Noch leer.</div>';
+  document.querySelectorAll('#replist .item').forEach(e => e.onclick = () => jumpFen(e.dataset.f));
+}
+
+function jumpFen(fen) {
+  hist = [{fen, san: null, uci: null}]; idx = 0;
+  document.querySelector('[data-tab=analyse]').click();
+  setBoard(); loadPos();
+}
+
+
+
+
+// ------------------------------------------------------------ Training
+async function startTrain() {
+  mode = 'train'; orient = 'white';
+  await nextTrain();
+}
+async function nextTrain() {
+  const d = await api('/api/train/next');
+  if (d.done) {
+    $('#trmsg').innerHTML = d.total ? '<span class="ok">Alles fällig Erledigte gelernt. 🎯</span>' : 'Noch keine Repertoirezüge zum Üben.';
+    $('#trinfo').textContent = '';
+    train = null; return;
+  }
+  train = d;
+  $('#trinfo').textContent = `${d.due} fällig von ${d.total}`;
+  $('#trmsg').textContent = 'Welcher Zug steht im Repertoire?';
+  hist = [{fen: d.fen, san: null, uci: null}]; idx = 0;
+  cg.set({drawable: {autoShapes: []}});
+  setBoard();
+}
+async function trainMove(uci) {
+  if (!train) return;
+  const ok = uci === train.uci.slice(0, 4);
+  await post('/api/train/grade', {fen: train.fen, correct: ok});
+  if (ok) {
+    $('#trmsg').innerHTML = `<span class="ok">✓ ${esc(train.san)}</span>`;
+    setTimeout(nextTrain, 900);
+  } else {
+    $('#trmsg').innerHTML = `<span class="no">✗ Richtig wäre ${esc(train.san)}</span>`;
+    cg.set({drawable: {autoShapes: [{orig: train.uci.slice(0, 2), dest: train.uci.slice(2, 4), brush: 'green'}]}});
+    setTimeout(() => { setBoard(); }, 400);
+    setTimeout(nextTrain, 2500);
+  }
+  train = null;
+}
+$('#bTrNext').onclick = nextTrain;
+$('#bTrShow').onclick = () => { if (train) cg.set({drawable: {autoShapes: [{orig: train.uci.slice(0, 2), dest: train.uci.slice(2, 4), brush: 'green'}]}}); };
+
+// ------------------------------------------------------------ Sonstiges
+$('#bStart').onclick = () => go(0);
+$('#bBack').onclick = () => go(idx - 1);
+$('#bFwd').onclick = () => go(idx + 1);
+$('#bEnd').onclick = () => go(hist.length - 1);
+$('#bFlip').onclick = () => { orient = orient === 'white' ? 'black' : 'white'; cg.set({orientation: orient}); };
+$('#note').onblur = () => post('/api/note', {fen: hist[idx].fen, note: $('#note').value});
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'TEXTAREA') return;
+  if (e.key === 'ArrowLeft') go(idx - 1);
+  if (e.key === 'ArrowRight') go(idx + 1);
+});
+
+
+// ------------------------------------------------------------ Entsperren / Start
+const b64d = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const idb = () => new Promise((res, rej) => { const r = indexedDB.open('rep', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+const idbGet = async k => { const d = await idb(); return new Promise(res => { const q = d.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result); q.onerror = () => res(undefined); }); };
+const idbSet = async (k, v) => { const d = await idb(); return new Promise((res, rej) => { const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = res; t.onerror = () => rej(t.error); }); };
+const idbDel = async () => { const d = await idb(); return new Promise(res => { const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').clear(); t.oncomplete = res; }); };
+
+async function deriveKey(pw, salt, iter) {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({name: 'PBKDF2', hash: 'SHA-256', salt, iterations: iter}, base, {name: 'AES-GCM', length: 256}, false, ['decrypt']);
+}
+async function decrypt(blob, key) {
+  const pt = await crypto.subtle.decrypt({name: 'AES-GCM', iv: b64d(blob.iv)}, key, b64d(blob.ct));
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+async function fetchBlob() {
+  try { const r = await fetch('data.enc', {cache: 'no-cache'}); if (r.ok) return await r.json(); } catch (e) {}
+  return null;
+}
+function showInfo() {
+  const n = Object.keys(D.rep).length, e = Object.keys(D.evals).length;
+  $('#engine').innerHTML = `${n} Züge · ${e} Engine-Stellungen (Tiefe ${D.depth})<br>Stand ${D.exported}<button class="lockbtn" id="bLock">Sperren</button>`;
+  $('#bLock').onclick = async () => { if (confirm('Gespeicherte Daten vom Handy löschen? Zum erneuten Öffnen brauchst du Internet und das Passwort.')) { await idbDel(); location.reload(); } };
+}
+function start() {
+  $('#lock').classList.add('hide');
+  showInfo(); setBoard(); loadPos();
+}
+async function boot() {
+  const blob = await fetchBlob();
+  let key = await idbGet('key'), cached = await idbGet('data');
+  // Daten aktualisieren, wenn online und Schlüssel vorhanden
+  if (blob && key) {
+    try { if (!cached || cached.ct !== blob.ct) { D = await decrypt(blob, key); await idbSet('data', {ct: blob.ct, plain: D}); } else D = cached.plain; return start(); }
+    catch (e) { await idbDel(); key = null; cached = null; }
+  }
+  if (cached && cached.plain) { D = cached.plain; return start(); }
+  if (!blob) { $('#lockmsg').textContent = 'Keine Daten gespeichert und kein Internet. Bitte einmal online öffnen.'; $('#lockform').querySelector('button').disabled = true; return; }
+  $('#lockform').onsubmit = async ev => {
+    ev.preventDefault();
+    $('#lockmsg').textContent = 'Entschlüssele …';
+    try {
+      const k = await deriveKey($('#pw').value, b64d(blob.salt), blob.iter);
+      D = await decrypt(blob, k);
+      await idbSet('key', k); await idbSet('data', {ct: blob.ct, plain: D});
+      $('#pw').value = ''; start();
+    } catch (e) { $('#lockmsg').textContent = 'Falsches Passwort.'; }
+  };
+}
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+boot();

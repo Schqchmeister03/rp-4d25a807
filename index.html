@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#161512">
+<title>Repertoire 1.e4</title>
+<link rel="stylesheet" href="./chessground.base.css">
+<link rel="stylesheet" href="./chessground.brown.css">
+<link rel="stylesheet" href="./chessground.cburnett.css">
+<link rel="stylesheet" href="./app.css">
+</head>
+<body>
+<div id="lock" class="lock"><form id="lockform"><h2>♞ Repertoire</h2><p class="muted" id="lockmsg">Passwort eingeben, um die Daten zu entsperren.</p>
+<input id="pw" type="password" autocomplete="current-password" placeholder="Passwort" required><button class="primary" type="submit">Entsperren</button></form></div>
+<header>
+  <div class="brand">♞ Repertoire <span>1.e4 · Weiß</span></div>
+  <div id="engine" class="engine"></div>
+</header>
+<main>
+  <section class="boardcol">
+    <div class="opening" id="opening">Grundstellung</div>
+    <div class="boardrow">
+      <div class="evalbar"><div id="evalfill"></div><span id="evaltxt">0.0</span></div>
+      <div class="boardwrap"><div id="board" class="cg-wrap"></div></div>
+    </div>
+    <div class="controls">
+      <button id="bStart">⏮</button><button id="bBack">◀</button><button id="bFwd">▶</button><button id="bEnd">⏭</button>
+      <button id="bFlip">⇅</button>
+    </div>
+    <div id="moves" class="movelist"></div>
+  </section>
+  <section class="panel">
+    <nav class="tabs">
+      <button data-tab="analyse" class="on">Analyse</button>
+      <button data-tab="rep">Repertoire</button>
+      <button data-tab="train">Training</button>
+    </nav>
+    <div id="tab-analyse" class="tab on">
+      <div id="repbar" class="repbar"></div>
+      <div class="card">
+        <div class="cardhead"><b>Stockfish</b> <span id="enginfo" class="muted"></span></div>
+        <div id="lines"></div>
+      </div>
+      <div class="card">
+        <div class="cardhead"><b>Partien</b>
+          <span class="muted">Meister (OTB) · offline gespeichert</span><select id="source" style="display:none"><option value="masters">m</option></select></div>
+        <table id="explorer"></table>
+      </div>
+      <div class="card" id="explcard" style="display:none"><div class="cardhead"><b>Strategie &amp; Erklärung</b></div><div id="expl"></div></div>
+      <div class="card"><div class="cardhead"><b>Notiz</b></div>
+        <textarea id="note" rows="3" placeholder="Idee, Pläne, Fallen …"></textarea></div>
+    </div>
+    <div id="tab-rep" class="tab">
+      <div class="card"><div class="cardhead"><b>Repertoirezüge</b></div>
+        <div id="replist"></div></div>
+    </div>
+    <div id="tab-train" class="tab">
+      <div class="card"><div class="cardhead"><b>Training</b> <span id="trinfo" class="muted"></span></div>
+        <div id="trmsg" class="trmsg"></div>
+        <div class="row"><button id="bTrNext" class="small">Nächste</button><button id="bTrShow" class="small">Lösung</button></div>
+      </div>
+    </div>
+  </section>
+</main>
+<script type="module" src="./app.js"></script>
+</body>
+</html>
