@@ -114,3 +114,5 @@ tr.mv:active{background:#eceae6}
 .cg-wrap coords{opacity:1!important}
 .orientation-white .ranks :nth-child(odd),.orientation-black .ranks :nth-child(even){color:#eef1f8!important}
 .orientation-white .ranks :nth-child(even),.orientation-black .ranks :nth-child(odd){color:#6f87b9!important}
+
+html{color-scheme:only light}
