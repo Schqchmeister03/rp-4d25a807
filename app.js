@@ -30,6 +30,7 @@ function localPosition(fen) {
   return {alts: D.alt[key] || [], explain: D.explain[key] || [], key, turn, explorer: ex, eval: evalRow(key), live: null,
           rep: rm, note: key in notes ? notes[key] : (D.notes[key] || ''), job: null};
 }
+const lblName = k => { const v = (D.labels || {})[k]; return v ? v[1] : 'Sonstige'; };
 function localTrain() { // Wiederholungsplan wie am Mac (SM-2-light)
   const t = LS.get('train', {});
   for (const k of Object.keys(D.rep)) if (!t[k]) t[k] = {due: 0, interval: 0, ease: 2.5, reps: 0};
@@ -48,13 +49,19 @@ const api = async (p, o) => {
     });
     return {moves: out, gaps: 0};
   }
+  if (u.pathname === '/api/train/openings') {
+    const t = localTrain(), now = Date.now() / 1000, cnt = {};
+    for (const [k, v] of Object.entries(t)) for (const pf of prefixesOf(lblName(k))) { const c = cnt[pf] || (cnt[pf] = [0, 0]); c[0]++; if (v.due <= now) c[1]++; }
+    return Object.entries(cnt).sort((a, b) => a[0] < b[0] ? -1 : 1).map(([name, c]) => ({name, total: c[0], due: c[1]}));
+  }
   if (u.pathname === '/api/train/next') {
-    const t = localTrain(), now = Date.now() / 1000;
-    const due = Object.entries(t).filter(([k, v]) => v.due <= now).sort((a, b) => a[1].due - b[1].due);
-    const total = Object.keys(t).length;
+    const t = localTrain(), now = Date.now() / 1000, op = q.get('opening') || '';
+    const due = Object.entries(t).filter(([k, v]) => v.due <= now && (!op || lblName(k).startsWith(op))).sort((a, b) => a[1].due - b[1].due);
+    const total = Object.keys(t).filter(k => !op || lblName(k).startsWith(op)).length;
     if (!due.length) return {done: true, total};
     const [key] = due[0], r = D.rep[key];
-    return {done: false, fen: key + ' 0 1', uci: r.uci, san: r.san, due: due.length, total};
+    const lb = (D.labels || {})[key];
+    return {done: false, fen: key + ' 0 1', uci: r.uci, san: r.san, due: due.length, total, opening: lblName(key), eco: lb ? lb[0] : ''};
   }
   if (u.pathname === '/api/train/grade') {
     const t = localTrain(), key = normKey(body.fen), v = t[key];
@@ -71,6 +78,18 @@ const api = async (p, o) => {
   throw new Error('offline nicht verfügbar');
 };
 const post = (p, b) => api(p, {method: 'POST', body: JSON.stringify(b || {})});
+
+
+// ------------------------------------------------------------ ECO / Eröffnungsnamen
+let OPEN = {};
+try { OPEN = await (await fetch(new URL('openings.json', import.meta.url))).json(); } catch (e) {}
+function normKeyOpen(fen) { const p = new Chess(fen).fen().split(' '); return `${p[0]} ${p[1]} ${p[2]} ${p[3]}`; }
+function openingAt(i) {   // tiefster bekannter Name auf dem Weg bis zur aktuellen Stellung
+  for (let j = i; j >= 0; j--) { const o = OPEN[normKeyOpen(hist[j].fen)]; if (o) return o; }
+  return null;
+}
+const prefixesOf = name => { const [fam, ...r] = name.split(': '); const rest = r.join(': '); const out = [fam]; let cur = fam;
+  (rest ? rest.split(', ') : []).forEach((p, i) => { cur += (i === 0 ? ': ' : ', ') + p; out.push(cur); }); return out; };
 
 let hist = [{fen: START, san: null, uci: null}];
 let idx = 0;
@@ -196,7 +215,8 @@ async function loadPos() {
 
 function renderPos(d) {
   const fen = hist[idx].fen;
-  $('#opening').textContent = d.explorer.opening ? `${d.explorer.eco || ''} ${d.explorer.opening}` : (idx === 0 ? 'Grundstellung' : '');
+  const op = openingAt(idx);
+  $('#opening').textContent = op ? `${op[0]} · ${op[1]}` : (d.explorer.opening ? `${d.explorer.eco || ''} ${d.explorer.opening}` : (idx === 0 ? 'Grundstellung' : ''));
   // Engine
   const lines = d.live ? d.live.lines : (d.eval ? d.eval.lines : []);
   const best = lines[0];
@@ -290,19 +310,37 @@ function jumpFen(fen) {
 
 
 // ------------------------------------------------------------ Training
+
+// ------------------------------------------------------------ Training: Eröffnung wählen
+let trOpening = localStorage.getItem('trOpening') || '';
+async function loadOpeningSelect() {
+  let list = [];
+  try { list = await api('/api/train/openings'); } catch (e) {}
+  const sel = $('#opsel');
+  sel.innerHTML = '<option value="">Alle Eröffnungen</option>' + list.map(o => {
+    const depth = (o.name.match(/: |, /g) || []).length;
+    return `<option value="${esc(o.name)}">${'\u00a0\u00a0'.repeat(depth)}${esc(o.name)} (${o.due}/${o.total})</option>`;
+  }).join('');
+  if (![...sel.options].some(o => o.value === trOpening)) trOpening = '';
+  sel.value = trOpening;
+}
+$('#opsel').onchange = () => { trOpening = $('#opsel').value; localStorage.setItem('trOpening', trOpening); nextTrain(); };
 async function startTrain() {
   mode = 'train'; orient = 'white';
+  await loadOpeningSelect();
   await nextTrain();
 }
 async function nextTrain() {
-  const d = await api('/api/train/next');
+  const d = await api('/api/train/next?opening=' + encodeURIComponent(trOpening));
   if (d.done) {
     $('#trmsg').innerHTML = d.total ? '<span class="ok">Alles fällig Erledigte gelernt. 🎯</span>' : 'Noch keine Repertoirezüge zum Üben.';
     $('#trinfo').textContent = '';
+    $('#trop').textContent = '';
     train = null; return;
   }
   train = d;
   $('#trinfo').textContent = `${d.due} fällig von ${d.total}`;
+  $('#trop').textContent = d.eco ? `${d.eco} · ${d.opening}` : (d.opening || '');
   $('#trmsg').textContent = 'Welcher Zug steht im Repertoire?';
   hist = [{fen: d.fen, san: null, uci: null}]; idx = 0;
   cg.set({drawable: {autoShapes: []}});
