@@ -30,7 +30,7 @@ function localPosition(fen) {
   return {alts: D.alt[key] || [], explain: D.explain[key] || [], key, turn, explorer: ex, eval: evalRow(key), live: null,
           rep: rm, note: key in notes ? notes[key] : (D.notes[key] || ''), job: null};
 }
-const lblName = k => { const v = (D.labels || {})[k]; return v ? v[1] : 'Sonstige'; };
+const inOp = (k, op) => !op || (LAB[k] && LAB[k][2].includes(op));
 function localTrain() { // Wiederholungsplan wie am Mac (SM-2-light)
   const t = LS.get('train', {});
   for (const k of Object.keys(D.rep)) if (!t[k]) t[k] = {due: 0, interval: 0, ease: 2.5, reps: 0};
@@ -51,17 +51,17 @@ const api = async (p, o) => {
   }
   if (u.pathname === '/api/train/openings') {
     const t = localTrain(), now = Date.now() / 1000, cnt = {};
-    for (const [k, v] of Object.entries(t)) for (const pf of prefixesOf(lblName(k))) { const c = cnt[pf] || (cnt[pf] = [0, 0]); c[0]++; if (v.due <= now) c[1]++; }
+    for (const [k, v] of Object.entries(t)) for (const pf of (LAB[k] ? LAB[k][2] : ['Sonstige'])) { const c = cnt[pf] || (cnt[pf] = [0, 0]); c[0]++; if (v.due <= now) c[1]++; }
     return Object.entries(cnt).sort((a, b) => a[0] < b[0] ? -1 : 1).map(([name, c]) => ({name, total: c[0], due: c[1]}));
   }
   if (u.pathname === '/api/train/next') {
     const t = localTrain(), now = Date.now() / 1000, op = q.get('opening') || '';
-    const due = Object.entries(t).filter(([k, v]) => v.due <= now && (!op || lblName(k).startsWith(op))).sort((a, b) => a[1].due - b[1].due);
-    const total = Object.keys(t).filter(k => !op || lblName(k).startsWith(op)).length;
+    const due = Object.entries(t).filter(([k, v]) => v.due <= now && inOp(k, op)).sort((a, b) => a[1].due - b[1].due);
+    const total = Object.keys(t).filter(k => inOp(k, op)).length;
     if (!due.length) return {done: true, total};
     const [key] = due[0], r = D.rep[key];
-    const lb = (D.labels || {})[key];
-    return {done: false, fen: key + ' 0 1', uci: r.uci, san: r.san, due: due.length, total, opening: lblName(key), eco: lb ? lb[0] : ''};
+    const lb = LAB[key];
+    return {done: false, fen: key + ' 0 1', uci: r.uci, san: r.san, due: due.length, total, opening: lb ? lb[2].map(opLabel).join(' › ') : '', eco: lb ? lb[0] : ''};
   }
   if (u.pathname === '/api/train/grade') {
     const t = localTrain(), key = normKey(body.fen), v = t[key];
@@ -80,16 +80,75 @@ const api = async (p, o) => {
 const post = (p, b) => api(p, {method: 'POST', body: JSON.stringify(b || {})});
 
 
-// ------------------------------------------------------------ ECO / Eröffnungsnamen
+// ------------------------------------------------------------ ECO / Eröffnungsnamen (grob gegliedert)
 let OPEN = {};
 try { OPEN = await (await fetch(new URL('openings.json', import.meta.url))).json(); } catch (e) {}
 function normKeyOpen(fen) { const p = new Chess(fen).fen().split(' '); return `${p[0]} ${p[1]} ${p[2]} ${p[3]}`; }
-function openingAt(i) {   // tiefster bekannter Name auf dem Weg bis zur aktuellen Stellung
-  for (let j = i; j >= 0; j--) { const o = OPEN[normKeyOpen(hist[j].fen)]; if (o) return o; }
-  return null;
+const TAGS = ['Accepted', 'Declined', 'Fried Liver Attack'];
+function nameGroups(name, tag) {   // Ebene 1 Familie, 2 erste Variante, 3 nur Accepted/Declined/Fried Liver
+  const i = name.indexOf(': '), fam = i < 0 ? name : name.slice(0, i), rest = i < 0 ? '' : name.slice(i + 2), g = [fam];
+  if (rest) {
+    const seg = rest.split(', '); let first = seg[0];
+    for (const t of ['Accepted', 'Declined']) if (first.endsWith(' ' + t)) { first = first.slice(0, -t.length - 1); tag = t; }
+    g.push(`${fam}: ${first}`);
+    for (const sg of [...seg.slice(1), first]) for (const t of TAGS) if (sg === t || sg.startsWith(t)) tag = t;
+  }
+  if (tag && g.length === 2) g.push(`${g[1]}: ${tag}`);
+  return [g, tag];
 }
-const prefixesOf = name => { const [fam, ...r] = name.split(': '); const rest = r.join(': '); const out = [fam]; let cur = fam;
-  (rest ? rest.split(', ') : []).forEach((p, i) => { cur += (i === 0 ? ': ' : ', ') + p; out.push(cur); }); return out; };
+const opLabel = g => g.split(': ').pop();
+const opDepth = g => (g.match(/: /g) || []).length;
+function openingAt(i) {   // ECO-Code + grober Name auf dem Weg bis zur Stellung i
+  let cur = null, tag;
+  for (let j = 0; j <= i; j++) { const o = OPEN[normKeyOpen(hist[j].fen)]; if (o) { cur = o; tag = nameGroups(o[1], tag)[1]; } }
+  return cur ? {eco: cur[0], groups: nameGroups(cur[1], tag)[0]} : null;
+}
+
+// ------------------------------------------------------------ Eröffnungsauswahl (Analyse · Repertoire · Training)
+let LAB = {};   // Stellungsschlüssel -> [ECO, Name, Gruppen, Ply, Pfad]
+let selOp = localStorage.getItem('selOp') || '';
+let opList = [], opPos = -1;
+const labKeysFor = op => Object.keys(LAB).filter(k => !op || LAB[k][2].includes(op)).sort((a, b) => LAB[a][4] < LAB[b][4] ? -1 : LAB[a][4] > LAB[b][4] ? 1 : 0);
+function opOptions(list) {
+  return '<option value="">Alle Eröffnungen</option>' + list.map(o =>
+    `<option value="${esc(o.name)}">${'\u00a0\u00a0'.repeat(opDepth(o.name))}${esc(opLabel(o.name))} (${o.due !== undefined ? o.due + '/' : ''}${o.total})</option>`).join('');
+}
+function labGroups() {
+  const c = {};
+  for (const v of Object.values(LAB)) for (const g of v[2]) c[g] = (c[g] || 0) + 1;
+  return Object.entries(c).sort((a, b) => a[0] < b[0] ? -1 : 1).map(([name, total]) => ({name, total}));
+}
+function fillOps() {
+  if (!Object.keys(LAB).some(k => LAB[k][2].includes(selOp))) selOp = '';
+  const h = opOptions(labGroups());
+  for (const id of ['#opAna', '#opRep']) { $(id).innerHTML = h; $(id).value = selOp; }
+}
+function setOp(v, from) {
+  selOp = v; localStorage.setItem('selOp', v); opList = []; opPos = -1; opNavUpdate();
+  for (const id of ['#opAna', '#opRep', '#opsel']) if ([...$(id).options].some(o => o.value === v)) $(id).value = v;
+  if (from === 'ana') opStart(); else if (from === 'rep') loadRep(); else if (from === 'tr') nextTrain();
+}
+function jumpPathUci(path) {
+  const ch = new Chess();
+  hist = [{fen: ch.fen(), san: null, uci: null}];
+  for (const u of path.split(' ').filter(Boolean)) {
+    const mv = ch.move({from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4]});
+    hist.push({fen: ch.fen(), san: mv.san, uci: mv.from + mv.to + (mv.promotion || '')});
+  }
+  idx = hist.length - 1; setBoard(); loadPos();
+}
+function opNavUpdate() { $('#opcount').textContent = opList.length ? `${opPos + 1} / ${opList.length}` : ''; }
+function opGo(i) {
+  if (!opList.length) return;
+  opPos = (i + opList.length) % opList.length;
+  jumpPathUci(LAB[opList[opPos]][4]); opNavUpdate();
+}
+function opStart() { opList = labKeysFor(selOp); opGo(0); }
+$('#opAna').onchange = () => setOp($('#opAna').value, 'ana');
+$('#opRep').onchange = () => setOp($('#opRep').value, 'rep');
+$('#opNext').onclick = () => { if (!opList.length) opList = labKeysFor(selOp); opGo(opPos + 1); };
+$('#opPrev').onclick = () => { if (!opList.length) opList = labKeysFor(selOp); opGo(opPos - 1); };
+
 
 let hist = [{fen: START, san: null, uci: null}];
 let idx = 0;
@@ -216,7 +275,7 @@ async function loadPos() {
 function renderPos(d) {
   const fen = hist[idx].fen;
   const op = openingAt(idx);
-  $('#opening').textContent = op ? `${op[0]} · ${op[1]}` : (d.explorer.opening ? `${d.explorer.eco || ''} ${d.explorer.opening}` : (idx === 0 ? 'Grundstellung' : ''));
+  $('#opening').textContent = op ? `${op.eco} · ${op.groups.map(opLabel).join(' › ')}` : (idx === 0 ? 'Grundstellung' : '');
   // Engine
   const lines = d.live ? d.live.lines : (d.eval ? d.eval.lines : []);
   const best = lines[0];
@@ -292,12 +351,18 @@ document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
 
 async function loadRep() {
   const d = await api('/api/repertoire');
-  d.moves.sort((a, b) => a.move_no - b.move_no);
-  $('#replist').innerHTML = d.moves.map(m => {
+  const byKey = {};
+  d.moves.forEach(m => byKey[m.fen.replace(/ 0 1$/, '')] = m);
+  const keys = labKeysFor(selOp).filter(k => byKey[k]);
+  $('#replist').innerHTML = keys.map(k => {
+    const m = byKey[k], l = LAB[k], n = Math.floor(l[3] / 2) + 1;
     const e = m.eval ? `<span class="chip ${cls(m.eval)}">${fmtEval(m.eval)}</span>` : '';
-    return `<div class="item" data-f="${m.fen}"><span class="t">${esc(m.san)} ${e}${m.note ? ' · <span class="muted">' + esc(m.note.slice(0, 40)) + '</span>' : ''}</span></div>`;
-  }).join('') || '<div class="muted">Noch leer.</div>';
-  document.querySelectorAll('#replist .item').forEach(e => e.onclick = () => jumpFen(e.dataset.f));
+    return `<div class="item" data-k="${k}" style="padding-left:${6 + Math.min(l[3] / 2, 12) * 7}px"><span class="t">${n}. ${esc(m.san)} ${e}<br><span class="muted">${esc(l[0])} · ${l[2].map(opLabel).join(' › ')}${m.note ? ' · ' + esc(m.note.slice(0, 40)) : ''}</span></span></div>`;
+  }).join('') || '<div class="muted">Keine Züge.</div>';
+  document.querySelectorAll('#replist .item').forEach(e => e.onclick = () => {
+    document.querySelector('[data-tab=analyse]').click(); jumpPathUci(LAB[e.dataset.k][4]);
+    opList = labKeysFor(selOp); opPos = opList.indexOf(e.dataset.k); opNavUpdate();
+  });
 }
 
 function jumpFen(fen) {
@@ -312,26 +377,22 @@ function jumpFen(fen) {
 // ------------------------------------------------------------ Training
 
 // ------------------------------------------------------------ Training: Eröffnung wählen
-let trOpening = localStorage.getItem('trOpening') || '';
 async function loadOpeningSelect() {
   let list = [];
   try { list = await api('/api/train/openings'); } catch (e) {}
   const sel = $('#opsel');
-  sel.innerHTML = '<option value="">Alle Eröffnungen</option>' + list.map(o => {
-    const depth = (o.name.match(/: |, /g) || []).length;
-    return `<option value="${esc(o.name)}">${'\u00a0\u00a0'.repeat(depth)}${esc(o.name)} (${o.due}/${o.total})</option>`;
-  }).join('');
-  if (![...sel.options].some(o => o.value === trOpening)) trOpening = '';
-  sel.value = trOpening;
+  sel.innerHTML = opOptions(list);
+  if (![...sel.options].some(o => o.value === selOp)) selOp = '';
+  sel.value = selOp;
 }
-$('#opsel').onchange = () => { trOpening = $('#opsel').value; localStorage.setItem('trOpening', trOpening); nextTrain(); };
+$('#opsel').onchange = () => setOp($('#opsel').value, 'tr');
 async function startTrain() {
   mode = 'train'; orient = 'white';
   await loadOpeningSelect();
   await nextTrain();
 }
 async function nextTrain() {
-  const d = await api('/api/train/next?opening=' + encodeURIComponent(trOpening));
+  const d = await api('/api/train/next?opening=' + encodeURIComponent(selOp));
   if (d.done) {
     $('#trmsg').innerHTML = d.total ? '<span class="ok">Alles fällig Erledigte gelernt. 🎯</span>' : 'Noch keine Repertoirezüge zum Üben.';
     $('#trinfo').textContent = '';
@@ -404,6 +465,7 @@ function showInfo() {
 }
 function start() {
   $('#lock').classList.add('hide');
+  LAB = D.labels || {}; fillOps();
   showInfo(); setBoard(); loadPos();
 }
 async function boot() {

@@ -42,6 +42,10 @@
       <button data-tab="train">Training</button>
     </nav>
     <div id="tab-analyse" class="tab on">
+      <div class="card"><div class="cardhead"><b>Eröffnung</b> <span id="opcount" class="muted"></span></div>
+        <select id="opAna" style="width:100%"></select>
+        <div class="row" style="margin-top:8px"><button id="opPrev" class="small" style="flex:1">◀ vorige Stellung</button><button id="opNext" class="small primary" style="flex:1">nächste Stellung ▶</button></div>
+        <p class="muted" style="margin:6px 0 0">Geht die Repertoirestellungen der Auswahl der Reihe nach durch.</p></div>
       <div id="repbar" class="repbar"></div>
       <div class="card">
         <div class="cardhead"><b>Stockfish</b> <span id="enginfo" class="muted"></span></div>
@@ -58,6 +62,7 @@
     </div>
     <div id="tab-rep" class="tab">
       <div class="card"><div class="cardhead"><b>Repertoirezüge</b></div>
+        <select id="opRep" style="width:100%;margin-bottom:8px"></select>
         <div id="replist"></div></div>
     </div>
     <div id="tab-train" class="tab">
