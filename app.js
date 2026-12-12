@@ -330,8 +330,12 @@ function renderRepBar(d) {
     html += `<div class="info">★ ${(d.alts||[]).some(a=>a.kind==='haupt')?'Hauptvariante 1':'Hauptvariante'}: <b>${esc(d.rep.san)}</b>${d.rep.why?`<br><span class="muted">${esc(d.rep.why)}</span>`:''}</div>
       <div class="row"><button class="small" id="rpPlay">Zug spielen</button></div>`;
   }
-  for (const a of (d.alts || [])) {
-    html += `<div class="info ${a.kind==='haupt'?'':'alt'}">${a.kind==='haupt'?'★':'↳'} ${esc(a.label || 'Untervariante')}: <b>${esc(a.san)}</b>${a.why?`<br><span class="muted">${esc(a.why)}</span>`:''} <button class="small" data-au="${a.uci}">Spielen</button></div>`;
+  const altsSorted = [...(d.alts || [])].sort((x, y) => (x.kind==='haupt'?0:1) - (y.kind==='haupt'?0:1));
+  let hn = d.rep ? 1 : 0;
+  for (const a of altsSorted) {
+    let lab = a.label || 'Untervariante';
+    if (a.kind==='haupt') { hn++; lab = lab.replace(/^Hauptvariante( \d+)?/, 'Hauptvariante ' + hn); }
+    html += `<div class="info ${a.kind==='haupt'?'':'alt'}">${a.kind==='haupt'?'★':'↳'} ${esc(lab)}: <b>${esc(a.san)}</b>${a.why?`<br><span class="muted">${esc(a.why)}</span>`:''} <button class="small" data-au="${a.uci}">Spielen</button></div>`;
   }
   if (d.turn === 'w' && !d.rep) {
     html += `<div class="muted">Weiß am Zug · kein Repertoirezug in dieser Stellung.</div>`;

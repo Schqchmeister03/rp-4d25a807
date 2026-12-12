@@ -1,4 +1,4 @@
-const C='rep-v9';
+const C='rep-v10';
 const SHELL=['./','index.html','app.js','app.css','chess.js','chessground.min.js','chessground.base.css','chessground.brown.css','chessground.cburnett.css','openings.json','manifest.webmanifest','icon-192.png','icon-512.png','data.enc'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==C).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
