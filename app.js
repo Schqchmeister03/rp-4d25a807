@@ -334,7 +334,7 @@ function renderRepBar(d) {
   let hn = d.rep ? 1 : 0;
   for (const a of altsSorted) {
     let lab = a.label || 'Untervariante';
-    if (a.kind==='haupt') { hn++; lab = lab.replace(/^Hauptvariante( \d+)?/, 'Hauptvariante ' + hn); }
+    if (a.kind==='haupt') { hn++; lab = lab.replace(/^Hauptvariante( \d+)?/, 'Hauptvariante ' + hn).replace(/ \(abgelehnt\)/, ''); }
     html += `<div class="info ${a.kind==='haupt'?'':'alt'}">${a.kind==='haupt'?'★':'↳'} ${esc(lab)}: <b>${esc(a.san)}</b>${a.why?`<br><span class="muted">${esc(a.why)}</span>`:''} <button class="small" data-au="${a.uci}">Spielen</button></div>`;
   }
   if (d.turn === 'w' && !d.rep) {
