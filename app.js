@@ -302,6 +302,7 @@ function renderPos(d) {
     rows += `<tr class="mv" data-u="${m.uci}"><td class="san">${m.in_rep ? '<span class="star">★</span> ' : ''}${esc(m.san)}${ev}</td>
       <td class="n">${fmtN(g)}<br>${tot ? Math.round(g / tot * 100) : 0}%</td>
       <td><div class="bar"><div class="w" style="width:${pw}%">${pw >= 14 ? pw : ''}</div><div class="d" style="width:${pd}%">${pd >= 14 ? pd : ''}</div><div class="b" style="width:${pb}%">${pb >= 14 ? pb : ''}</div></div></td>
+      <td class="n" title="Erwarteter Punktwert Weiß">${g >= 10 ? ('Pkt. '+((m.white + m.draws / 2) / g * 100).toFixed(1).replace('.', ',') + ' %') : ''}</td>
       <td class="n">${m.rating || ''}</td></tr>`;
   }
   $('#explorer').innerHTML = rows || '<tr><td class="muted">Keine Partien.</td></tr>';
