@@ -470,7 +470,6 @@ function noteMode(on) {
   $('#note').style.display = on ? 'block' : 'none';
   $('#noteSave').classList.toggle('on', on);
   $('#noteEdit').classList.toggle('editing', on);
-  $('#noteTools').classList.toggle('on', on);
 }
 $('#noteEdit').onclick = () => {
   if (noteEditing) { $('#note').value = $('#noteView').textContent; noteMode(false); return; }   // Stift erneut: verwerfen
@@ -484,9 +483,21 @@ const NT = {
   paste: async t => { let s = ''; try { s = await navigator.clipboard.readText(); } catch (e) { return; } t.focus(); if (!document.execCommand('insertText', false, s)) t.setRangeText(s, t.selectionStart, t.selectionEnd, 'end'); fitNote(); },
   undo: t => { t.focus(); document.execCommand('undo'); fitNote(); }
 };
-document.querySelectorAll('#noteTools [data-nt]').forEach(b => {
-  b.onmousedown = e => e.preventDefault();   // Auswahl im Feld behalten
-  b.onclick = () => NT[b.dataset.nt]($('#note'));
+document.body.insertAdjacentHTML('beforeend', '<div id="ntMenu"><button data-nt="all">Alles auswählen</button><button data-nt="copy">Kopieren</button><button data-nt="cut">Ausschneiden</button><button data-nt="paste">Einfügen</button><button data-nt="undo">Rückgängig</button></div>');
+const ntMenu = $('#ntMenu');
+const ntHide = () => { ntMenu.style.display = 'none'; };
+$('#note').addEventListener('contextmenu', e => {
+  e.preventDefault();
+  ntMenu.style.display = 'block';
+  const w = ntMenu.offsetWidth, h = ntMenu.offsetHeight;
+  ntMenu.style.left = Math.max(4, Math.min(e.clientX, innerWidth - w - 4)) + 'px';
+  ntMenu.style.top = Math.max(4, Math.min(e.clientY, innerHeight - h - 4)) + 'px';
+});
+document.addEventListener('pointerdown', e => { if (!ntMenu.contains(e.target)) ntHide(); });
+addEventListener('scroll', ntHide, true);
+ntMenu.querySelectorAll('[data-nt]').forEach(b => {
+  b.onmousedown = e => e.preventDefault();
+  b.onclick = () => { const f = NT[b.dataset.nt]; ntHide(); f($('#note')); };
 });
 $('#note').oninput = fitNote;
 $('#noteSave').onclick = async () => {
