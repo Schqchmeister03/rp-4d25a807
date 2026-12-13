@@ -357,7 +357,7 @@ function renderRepBar(d) {
   const el = $('#repbar');
   let html = '';
   const h = hist[idx], prev = idx > 0 ? hist[idx - 1] : null;
-  const mains = sortMains(d, [...(d.turn === 'w' && d.rep ? [{rep: true, uci: d.rep.uci, san: d.rep.san}] : []), ...(d.alts || []).filter(a => a.kind === 'haupt')]);
+  const mains = sortMains(d, [...(d.turn === 'w' && d.rep ? [{rep: true, uci: d.rep.uci, san: d.rep.san}] : []), ...(d.alts || []).filter(a => a.kind === 'haupt'), ...(d.turn === 'b' ? ((d.explorer && d.explorer.moves) || []).filter(m => m.in_rep).map(m => ({blk: true, uci: m.uci, san: m.san})) : [])]);
   mains.forEach((a, i) => {
     const lab = mains.length > 1 ? 'Hauptvariante ' + (i + 1) : 'Hauptvariante';
     html += `<div class="info">★ ${esc(lab)}: <b>${esc(a.san)}</b>${mainStats(d, a.uci)} <button class="small" ${a.rep ? 'id="rpPlay"' : `data-au="${a.uci}"`}>Spielen</button></div>`;
