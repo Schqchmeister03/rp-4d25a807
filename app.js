@@ -461,12 +461,14 @@ $('#bFwd').onclick = () => go(idx + 1);
 $('#bEnd').onclick = () => go(hist.length - 1);
 $('#bFlip').onclick = () => { orient = orient === 'white' ? 'black' : 'white'; cg.set({orientation: orient}); };
 const fitNote = () => { const t = $('#note'); t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; };
-$('#noteEdit').onclick = () => { $('#noteView').style.display = 'none'; $('#note').style.display = 'block'; $('#note').focus(); fitNote(); };
+const noteSave = () => post('/api/note', {fen: hist[idx].fen, note: $('#note').value});
+$('#noteEdit').onclick = () => { $('#noteView').style.display = 'none'; $('#note').style.display = 'block'; $('#noteEdit').hidden = true; $('#noteSave').hidden = false; $('#note').focus(); fitNote(); };
 $('#note').oninput = fitNote;
-$('#note').onblur = async () => {
-  const v = $('#note').value;
-  await post('/api/note', {fen: hist[idx].fen, note: v});
-  $('#noteView').textContent = v; $('#note').style.display = 'none'; $('#noteView').style.display = 'block';
+$('#note').onblur = () => { noteSave(); };   // stilles Zwischenspeichern, Bearbeitung bleibt offen
+$('#noteSave').onclick = async () => {
+  await noteSave();
+  $('#noteView').textContent = $('#note').value; $('#note').style.display = 'none'; $('#noteView').style.display = 'block';
+  $('#noteSave').hidden = true; $('#noteEdit').hidden = false;
 };
 document.addEventListener('keydown', e => {
   if (e.target.tagName === 'TEXTAREA') return;

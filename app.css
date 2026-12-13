@@ -119,3 +119,9 @@ html{color-scheme:only light}
 
 .noteview{background:#fff;color:#000;border-radius:8px;padding:10px 12px;font-size:15px;line-height:1.45;white-space:pre-wrap;min-height:2.5em}.noteview:empty::before{content:"Kein Kommentar";color:#777}
 #note{background:#fff;color:#000;width:100%;box-sizing:border-box;overflow:hidden;resize:none;font-size:15px;line-height:1.45;border-radius:8px;padding:10px 12px}
+
+.cardhead .nbtn{margin-left:0;width:30px;height:30px;padding:0;border-radius:50%;border:0;display:inline-flex;align-items:center;justify-content:center;background:rgba(120,120,128,.16);color:#3a3a3c;cursor:pointer;transition:background .15s,transform .1s}
+.cardhead .nbtn:active{transform:scale(.92);background:rgba(120,120,128,.3)}
+.cardhead .nbtn.save{background:#0a84ff;color:#fff;box-shadow:0 1px 3px rgba(10,132,255,.35)}
+.cardhead .nbtn.save:active{background:#0066d6}
+.cardhead .nbtn[hidden]{display:none}
