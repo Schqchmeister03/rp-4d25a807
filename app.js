@@ -9,7 +9,7 @@ let D = null;                       // entschlüsselte Repertoire-Daten
 const LS = {get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } }, set: (k, v) => localStorage.setItem(k, JSON.stringify(v))};
 const NU = u => ({e1h1:'e1g1', e1a1:'e1c1', e8h8:'e8g8', e8a8:'e8c8'})[u] || u;
 const sameU = (a, b) => NU(a) === NU(b);
-const AUTO_MIN = 10, AUTO_GAP = 50;   // >= 10 Meisterpartien und Engine max. 50 cp hinter dem Besten
+const AUTO_MIN = 10, AUTO_GAP = 30;   // >= 10 Meisterpartien und Engine max. 30 cp hinter dem Besten
 function autoMains(d) {
   const moves = (d.explorer && d.explorer.moves) || [];
   const sg = d.turn === 'b' ? -1 : 1;
