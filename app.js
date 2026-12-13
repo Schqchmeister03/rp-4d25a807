@@ -22,7 +22,7 @@ function localPosition(fen) {
     const c2 = new Chess(fen);
     try { c2.move({from: m.uci.slice(0, 2), to: m.uci.slice(2, 4), promotion: m.uci[4]}); } catch (e) { continue; }
     const k2 = normKey(c2.fen());
-    m.in_rep = !!rpm(k2) || (turn === 'w' && rm && rm.uci === m.uci);
+    m.in_rep = !!rpm(k2) || (D.alt[k2] || []).some(a => a.kind === 'haupt') || (turn === 'w' && ((rm && rm.uci === m.uci) || (D.alt[key] || []).some(a => a.kind === 'haupt' && a.uci === m.uci)));
     const e2 = evalRow(k2);
     if (e2) { const l = e2.lines[0]; m.eval = {}; if ('cp' in l) m.eval.cp = l.cp; if ('mate' in l) m.eval.mate = l.mate; m.eval_depth = e2.depth; }
   }
