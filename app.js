@@ -339,6 +339,8 @@ function renderPos(d) {
   $('#explorer').innerHTML = rows || '<tr><td class="muted">Keine Partien.</td></tr>';
   document.querySelectorAll('#explorer tr.mv').forEach(e => e.onclick = () => { if (playUci(e.dataset.u)) { setBoard(); loadPos(); } });
   // Kommentar
+  if (noteEditing && noteKey !== d.key) noteMode(false);
+  window.lastKey = d.key;
   if (!noteEditing) { $('#note').value = d.note || ''; $('#noteView').textContent = d.note || ''; }
   // Repertoire-Leiste
   renderRepBar(d);
@@ -461,7 +463,7 @@ $('#bFwd').onclick = () => go(idx + 1);
 $('#bEnd').onclick = () => go(hist.length - 1);
 $('#bFlip').onclick = () => { orient = orient === 'white' ? 'black' : 'white'; cg.set({orientation: orient}); };
 const fitNote = () => { const t = $('#note'); t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; };
-let noteEditing = false;
+let noteEditing = false, noteKey = null;
 function noteMode(on) {
   noteEditing = on;
   $('#noteView').style.display = on ? 'none' : 'block';
@@ -471,7 +473,7 @@ function noteMode(on) {
 }
 $('#noteEdit').onclick = () => {
   if (noteEditing) { $('#note').value = $('#noteView').textContent; noteMode(false); return; }   // Stift erneut: verwerfen
-  noteMode(true); $('#note').focus(); fitNote();
+  noteKey = window.lastKey; noteMode(true); $('#note').focus(); fitNote();
 };
 $('#note').oninput = fitNote;
 $('#noteSave').onclick = async () => {
