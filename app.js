@@ -7,6 +7,18 @@ const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 // ------------------------------------------------------------ lokale Daten (statt Server)
 let D = null;                       // entschlüsselte Repertoire-Daten
 const LS = {get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } }, set: (k, v) => localStorage.setItem(k, JSON.stringify(v))};
+function mainStats(d, uci) {
+  const m = ((d.explorer && d.explorer.moves) || []).find(x => x.uci === uci);
+  if (!m) return '';
+  const parts = [];
+  if (m.eval) parts.push(`Engine ${fmtEval(m.eval)}`);
+  const g = m.white + m.draws + m.black;
+  if (g >= 10) {
+    const sc = (((d.turn === 'b' ? m.black : m.white) + m.draws / 2) / g * 100).toFixed(1).replace('.', ',');
+    parts.push(`Score ${sc} %` + (m.rating ? ` (Ø ${m.rating})` : ''));
+  }
+  return parts.length ? `<br><span class="muted">${parts.join(' · ')}</span>` : '';
+}
 function normKey(fen) {
   const ch = new Chess(fen), p = ch.fen().split(' ');
   return `${p[0]} ${p[1]} ${p[2]} ${p[3]}`;
@@ -327,7 +339,7 @@ function renderRepBar(d) {
   let html = '';
   const h = hist[idx], prev = idx > 0 ? hist[idx - 1] : null;
   if (d.turn === 'w' && d.rep) {
-    html += `<div class="info">★ ${(d.alts||[]).some(a=>a.kind==='haupt')?'Hauptvariante 1':'Hauptvariante'}: <b>${esc(d.rep.san)}</b>${d.rep.why?`<br><span class="muted">${esc(d.rep.why)}</span>`:''} <button class="small" id="rpPlay">Spielen</button></div>
+    html += `<div class="info">★ ${(d.alts||[]).some(a=>a.kind==='haupt')?'Hauptvariante 1':'Hauptvariante'}: <b>${esc(d.rep.san)}</b>${mainStats(d, d.rep.uci)} <button class="small" id="rpPlay">Spielen</button></div>
       <div class="row" style="display:none"></div>`;
   }
   const altsSorted = [...(d.alts || [])].sort((x, y) => (x.kind==='haupt'?0:1) - (y.kind==='haupt'?0:1));
@@ -335,7 +347,7 @@ function renderRepBar(d) {
   for (const a of altsSorted) {
     let lab = a.label || 'Untervariante';
     if (a.kind==='haupt') { hn++; lab = lab.replace(/^Hauptvariante( \d+)?/, 'Hauptvariante ' + hn).replace(/ \(abgelehnt\)/, ''); }
-    html += `<div class="info ${a.kind==='haupt'?'':'alt'}">${a.kind==='haupt'?'★':'↳'} ${esc(lab)}: <b>${esc(a.san)}</b>${a.why?`<br><span class="muted">${esc(a.why)}</span>`:''} <button class="small" data-au="${a.uci}">Spielen</button></div>`;
+    html += `<div class="info ${a.kind==='haupt'?'':'alt'}">${a.kind==='haupt'?'★':'↳'} ${esc(lab)}: <b>${esc(a.san)}</b>${a.kind==='haupt'?mainStats(d, a.uci):(a.why?`<br><span class="muted">${esc(a.why)}</span>`:'')} <button class="small" data-au="${a.uci}">Spielen</button></div>`;
   }
   if (d.turn === 'w' && !d.rep) {
     html += `<div class="muted">Weiß am Zug · kein Repertoirezug in dieser Stellung.</div>`;
