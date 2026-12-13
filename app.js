@@ -15,7 +15,7 @@ function mainStats(d, uci) {
   const g = m.white + m.draws + m.black;
   if (g >= 10) {
     const sc = (((d.turn === 'b' ? m.black : m.white) + m.draws / 2) / g * 100).toFixed(1).replace('.', ',');
-    parts.push(`Score ${sc} %` + (m.rating ? ` (Ø ${m.rating})` : ''));
+    parts.push(`Score ${sc} %`);
   }
   return parts.length ? `<br><span class="muted">${parts.join(' · ')}</span>` : '';
 }
