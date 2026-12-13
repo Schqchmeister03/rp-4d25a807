@@ -470,11 +470,24 @@ function noteMode(on) {
   $('#note').style.display = on ? 'block' : 'none';
   $('#noteSave').classList.toggle('on', on);
   $('#noteEdit').classList.toggle('editing', on);
+  $('#noteTools').classList.toggle('on', on);
 }
 $('#noteEdit').onclick = () => {
   if (noteEditing) { $('#note').value = $('#noteView').textContent; noteMode(false); return; }   // Stift erneut: verwerfen
   noteKey = window.lastKey; noteMode(true); $('#note').focus(); fitNote();
 };
+
+const NT = {
+  all: t => { t.focus(); t.select(); },
+  copy: async t => { const s = t.value.slice(t.selectionStart, t.selectionEnd) || t.value; try { await navigator.clipboard.writeText(s); } catch (e) { t.focus(); document.execCommand('copy'); } },
+  cut: async t => { const a = t.selectionStart, b = t.selectionEnd; if (a === b) return; try { await navigator.clipboard.writeText(t.value.slice(a, b)); } catch (e) {} t.focus(); t.setSelectionRange(a, b); document.execCommand('delete'); fitNote(); },
+  paste: async t => { let s = ''; try { s = await navigator.clipboard.readText(); } catch (e) { return; } t.focus(); if (!document.execCommand('insertText', false, s)) t.setRangeText(s, t.selectionStart, t.selectionEnd, 'end'); fitNote(); },
+  undo: t => { t.focus(); document.execCommand('undo'); fitNote(); }
+};
+document.querySelectorAll('#noteTools [data-nt]').forEach(b => {
+  b.onmousedown = e => e.preventDefault();   // Auswahl im Feld behalten
+  b.onclick = () => NT[b.dataset.nt]($('#note'));
+});
 $('#note').oninput = fitNote;
 $('#noteSave').onclick = async () => {
   if (!noteEditing) return;

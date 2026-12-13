@@ -131,3 +131,7 @@ html{color-scheme:only light}
 .cardhead .nbtn.save{background:rgba(120,120,128,.16);color:#3a3a3c;box-shadow:none;opacity:.35;pointer-events:none}
 .cardhead .nbtn.save.on{background:#0a84ff;color:#fff;box-shadow:0 1px 3px rgba(10,132,255,.35);opacity:1;pointer-events:auto}
 .cardhead .nbtn.editing{background:rgba(120,120,128,.3)}
+
+.notetools{display:none;gap:6px;flex-wrap:wrap;margin:0 0 8px}.notetools.on{display:flex}
+.notetools button{border:0;border-radius:16px;padding:7px 12px;font-size:14px;background:rgba(120,120,128,.16);color:#1c1c1e;cursor:pointer}
+.notetools button:active{background:rgba(120,120,128,.32)}
