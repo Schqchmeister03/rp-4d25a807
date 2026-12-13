@@ -9,10 +9,11 @@ let D = null;                       // entschlüsselte Repertoire-Daten
 const LS = {get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } }, set: (k, v) => localStorage.setItem(k, JSON.stringify(v))};
 function mainStats(d, uci) {
   const m = ((d.explorer && d.explorer.moves) || []).find(x => x.uci === uci);
-  if (!m) return '';
   const parts = [];
-  if (m.eval) parts.push(`Engine ${fmtEval(m.eval)}`);
-  const g = m.white + m.draws + m.black;
+  const el = ((d.eval && d.eval.lines) || (d.live && d.live.lines) || []).find(x => x.uci === uci);
+  const ev = el || (m && m.eval);
+  if (ev) parts.push(`Engine ${fmtEval(ev)}`);
+  const g = m ? m.white + m.draws + m.black : 0;
   if (g >= 10) {
     const sc = (((d.turn === 'b' ? m.black : m.white) + m.draws / 2) / g * 100).toFixed(1).replace('.', ',');
     parts.push(`Score ${sc} %`);
