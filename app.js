@@ -7,9 +7,11 @@ const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 // ------------------------------------------------------------ lokale Daten (statt Server)
 let D = null;                       // entschlüsselte Repertoire-Daten
 const LS = {get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } }, set: (k, v) => localStorage.setItem(k, JSON.stringify(v))};
+const NU = u => ({e1h1:'e1g1', e1a1:'e1c1', e8h8:'e8g8', e8a8:'e8c8'})[u] || u;
+const sameU = (a, b) => NU(a) === NU(b);
 function mainSortKey(d, uci) {
-  const m = ((d.explorer && d.explorer.moves) || []).find(x => x.uci === uci);
-  const el = ((d.eval && d.eval.lines) || (d.live && d.live.lines) || []).find(x => x.uci === uci);
+  const m = ((d.explorer && d.explorer.moves) || []).find(x => sameU(x.uci, uci));
+  const el = ((d.eval && d.eval.lines) || (d.live && d.live.lines) || []).find(x => sameU(x.uci, uci));
   const ev = el || (m && m.eval);
   const g = m ? m.white + m.draws + m.black : 0;
   const sc = g >= 10 ? ((d.turn === 'b' ? m.black : m.white) + m.draws / 2) / g : null;
@@ -26,9 +28,9 @@ function sortMains(d, list) {
   });
 }
 function mainStats(d, uci) {
-  const m = ((d.explorer && d.explorer.moves) || []).find(x => x.uci === uci);
+  const m = ((d.explorer && d.explorer.moves) || []).find(x => sameU(x.uci, uci));
   const parts = [];
-  const el = ((d.eval && d.eval.lines) || (d.live && d.live.lines) || []).find(x => x.uci === uci);
+  const el = ((d.eval && d.eval.lines) || (d.live && d.live.lines) || []).find(x => sameU(x.uci, uci));
   const ev = el || (m && m.eval);
   if (ev) parts.push(`Engine ${fmtEval(ev)}`);
   const g = m ? m.white + m.draws + m.black : 0;
@@ -53,7 +55,7 @@ function localPosition(fen) {
     const c2 = new Chess(fen);
     try { c2.move({from: m.uci.slice(0, 2), to: m.uci.slice(2, 4), promotion: m.uci[4]}); } catch (e) { continue; }
     const k2 = normKey(c2.fen());
-    m.in_rep = !!rpm(k2) || (D.alt[k2] || []).some(a => a.kind === 'haupt') || (turn === 'w' && ((rm && rm.uci === m.uci) || (D.alt[key] || []).some(a => a.kind === 'haupt' && a.uci === m.uci)));
+    m.in_rep = !!rpm(k2) || (D.alt[k2] || []).some(a => a.kind === 'haupt') || (turn === 'w' && ((rm && sameU(rm.uci, m.uci)) || (D.alt[key] || []).some(a => a.kind === 'haupt' && sameU(a.uci, m.uci))));
     const e2 = evalRow(k2);
     if (e2) { const l = e2.lines[0]; m.eval = {}; if ('cp' in l) m.eval.cp = l.cp; if ('mate' in l) m.eval.mate = l.mate; m.eval_depth = e2.depth; }
   }
