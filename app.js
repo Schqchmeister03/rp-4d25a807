@@ -360,7 +360,7 @@ function renderRepBar(d) {
   const mains = sortMains(d, [...(d.turn === 'w' && d.rep ? [{rep: true, uci: d.rep.uci, san: d.rep.san}] : []), ...(d.alts || []).filter(a => a.kind === 'haupt')]);
   mains.forEach((a, i) => {
     const lab = mains.length > 1 ? 'Hauptvariante ' + (i + 1) : 'Hauptvariante';
-    html += `<div class="info">★ ${esc(lab)}: <b>${esc(a.san)}</b>${mainStats(d, a.uci)} <button class="small" ${a.rep ? 'id="rpPlay"' : `data-au="${a.uci}"`}>Spielen</button>${a.rep ? '' : ` <button class="small" data-ad="${a.uci}">✕</button>`}</div>`;
+    html += `<div class="info">★ ${esc(lab)}: <b>${esc(a.san)}</b>${mainStats(d, a.uci)} <button class="small" ${a.rep ? 'id="rpPlay"' : `data-au="${a.uci}"`}>Spielen</button></div>`;
   });
   for (const a of (d.alts || []).filter(a => a.kind !== 'haupt')) {
     html += `<div class="info alt">↳ ${esc(a.label || 'Untervariante')}: <b>${esc(a.san)}</b>${a.why ? `<br><span class="muted">${esc(a.why)}</span>` : ''} <button class="small" data-au="${a.uci}">Spielen</button></div>`;
