@@ -339,7 +339,7 @@ function renderPos(d) {
   $('#explorer').innerHTML = rows || '<tr><td class="muted">Keine Partien.</td></tr>';
   document.querySelectorAll('#explorer tr.mv').forEach(e => e.onclick = () => { if (playUci(e.dataset.u)) { setBoard(); loadPos(); } });
   // Kommentar
-  if (document.activeElement !== $('#note')) $('#note').value = d.note || '';
+  if (document.activeElement !== $('#note')) { $('#note').value = d.note || ''; $('#noteView').textContent = d.note || ''; }
   // Repertoire-Leiste
   renderRepBar(d);
   // Pfeil
@@ -460,7 +460,14 @@ $('#bBack').onclick = () => go(idx - 1);
 $('#bFwd').onclick = () => go(idx + 1);
 $('#bEnd').onclick = () => go(hist.length - 1);
 $('#bFlip').onclick = () => { orient = orient === 'white' ? 'black' : 'white'; cg.set({orientation: orient}); };
-$('#note').onblur = () => post('/api/note', {fen: hist[idx].fen, note: $('#note').value});
+const fitNote = () => { const t = $('#note'); t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; };
+$('#noteEdit').onclick = () => { $('#noteView').style.display = 'none'; $('#note').style.display = 'block'; $('#note').focus(); fitNote(); };
+$('#note').oninput = fitNote;
+$('#note').onblur = async () => {
+  const v = $('#note').value;
+  await post('/api/note', {fen: hist[idx].fen, note: v});
+  $('#noteView').textContent = v; $('#note').style.display = 'none'; $('#noteView').style.display = 'block';
+};
 document.addEventListener('keydown', e => {
   if (e.target.tagName === 'TEXTAREA') return;
   if (e.key === 'ArrowLeft') go(idx - 1);

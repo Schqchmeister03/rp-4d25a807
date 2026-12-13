@@ -116,3 +116,6 @@ tr.mv:active{background:#eceae6}
 .orientation-white .ranks :nth-child(even),.orientation-black .ranks :nth-child(odd){color:#6f87b9!important}
 
 html{color-scheme:only light}
+
+.noteview{background:#fff;color:#000;border-radius:8px;padding:10px 12px;font-size:15px;line-height:1.45;white-space:pre-wrap;min-height:2.5em}.noteview:empty::before{content:"Kein Kommentar";color:#777}
+#note{background:#fff;color:#000;width:100%;box-sizing:border-box;overflow:hidden;resize:none;font-size:15px;line-height:1.45;border-radius:8px;padding:10px 12px}
