@@ -311,7 +311,7 @@ function renderPos(d) {
     const g = m.white + m.draws + m.black;
     const pw = Math.round(m.white / g * 100), pd = Math.round(m.draws / g * 100), pb = Math.max(0, 100 - pw - pd);
     const ev = m.eval ? `<span class="chip ${cls(m.eval)}">${fmtEval(m.eval)}</span>` : '';
-    rows += `<tr class="mv" data-u="${m.uci}"><td class="san">${m.in_rep ? '<span class="star">★</span> ' : ''}${esc(m.san)}${ev}</td>
+    rows += `<tr class="mv" data-u="${m.uci}"><td class="san">${m.in_rep ? '<span class="star">★</span> ' : ''}${esc(m.san)}</td>
       <td class="n">${fmtN(g)}<br>${tot ? Math.round(g / tot * 100) : 0}%</td>
       <td><div class="bar"><div class="w" style="width:${pw}%">${pw >= 14 ? pw : ''}</div><div class="d" style="width:${pd}%">${pd >= 14 ? pd : ''}</div><div class="b" style="width:${pb}%">${pb >= 14 ? pb : ''}</div></div></td>
       <td class="n" title="Erwarteter Punktwert des Ziehenden">${g >= 10 ? ('Pkt. '+(((fen.split(' ')[1] === 'b' ? m.black : m.white) + m.draws / 2) / g * 100).toFixed(1).replace('.', ',') + ' %') : ''}</td>
