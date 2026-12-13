@@ -18,7 +18,8 @@ function autoMains(d) {
   const ev = m => { const l = lines.find(x => sameU(x.uci, m.uci)); return val(l || m.eval); };
   const vals = moves.map(ev).filter(v => v !== null).concat(lines.map(val));
   const best = vals.length ? Math.max(...vals) : null;
-  return moves.filter(m => (m.white + m.draws + m.black) >= AUTO_MIN && (() => { const v = ev(m); return v === null || best === null || v >= best - AUTO_GAP; })());
+  const side = (d.alts || []).filter(x => x.kind !== 'haupt');   // bewusst als Nebenvariante/widerlegt markiert
+  return moves.filter(m => !side.some(x => sameU(x.uci, m.uci)) && (m.white + m.draws + m.black) >= AUTO_MIN && (() => { const v = ev(m); return v === null || best === null || v >= best - AUTO_GAP; })());
 }
 function mainSortKey(d, uci) {
   const m = ((d.explorer && d.explorer.moves) || []).find(x => sameU(x.uci, uci));
