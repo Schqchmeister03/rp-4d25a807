@@ -338,11 +338,7 @@ function renderPos(d) {
   }
   $('#explorer').innerHTML = rows || '<tr><td class="muted">Keine Partien.</td></tr>';
   document.querySelectorAll('#explorer tr.mv').forEach(e => e.onclick = () => { if (playUci(e.dataset.u)) { setBoard(); loadPos(); } });
-  // Erklärungen
-  const ex2 = d.explain || [];
-  $('#explcard').style.display = ex2.length ? 'block' : 'none';
-  $('#expl').innerHTML = ex2.map(e => `<div class="expl"><b>${esc(e.san || '')}</b> ${esc(e.text)}<div class="muted"><a href="${esc(e.url)}" target="_blank" rel="noopener">${esc(e.source)}</a></div></div>`).join('');
-  // Notiz
+  // Kommentar
   if (document.activeElement !== $('#note')) $('#note').value = d.note || '';
   // Repertoire-Leiste
   renderRepBar(d);
