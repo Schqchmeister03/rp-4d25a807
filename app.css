@@ -125,3 +125,9 @@ html{color-scheme:only light}
 .cardhead .nbtn.save{background:#0a84ff;color:#fff;box-shadow:0 1px 3px rgba(10,132,255,.35)}
 .cardhead .nbtn.save:active{background:#0066d6}
 .cardhead .nbtn[hidden]{display:none}
+
+.cardhead .nbtn{width:45px;height:45px;flex:0 0 45px;margin-left:0}
+.cardhead .nbtn:first-of-type{margin-left:6px}
+.cardhead .nbtn.save{background:rgba(120,120,128,.16);color:#3a3a3c;box-shadow:none;opacity:.35;pointer-events:none}
+.cardhead .nbtn.save.on{background:#0a84ff;color:#fff;box-shadow:0 1px 3px rgba(10,132,255,.35);opacity:1;pointer-events:auto}
+.cardhead .nbtn.editing{background:rgba(120,120,128,.3)}

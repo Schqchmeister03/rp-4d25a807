@@ -339,7 +339,7 @@ function renderPos(d) {
   $('#explorer').innerHTML = rows || '<tr><td class="muted">Keine Partien.</td></tr>';
   document.querySelectorAll('#explorer tr.mv').forEach(e => e.onclick = () => { if (playUci(e.dataset.u)) { setBoard(); loadPos(); } });
   // Kommentar
-  if (document.activeElement !== $('#note')) { $('#note').value = d.note || ''; $('#noteView').textContent = d.note || ''; }
+  if (!noteEditing) { $('#note').value = d.note || ''; $('#noteView').textContent = d.note || ''; }
   // Repertoire-Leiste
   renderRepBar(d);
   // Pfeil
@@ -461,14 +461,23 @@ $('#bFwd').onclick = () => go(idx + 1);
 $('#bEnd').onclick = () => go(hist.length - 1);
 $('#bFlip').onclick = () => { orient = orient === 'white' ? 'black' : 'white'; cg.set({orientation: orient}); };
 const fitNote = () => { const t = $('#note'); t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; };
-const noteSave = () => post('/api/note', {fen: hist[idx].fen, note: $('#note').value});
-$('#noteEdit').onclick = () => { $('#noteView').style.display = 'none'; $('#note').style.display = 'block'; $('#noteEdit').hidden = true; $('#noteSave').hidden = false; $('#note').focus(); fitNote(); };
+let noteEditing = false;
+function noteMode(on) {
+  noteEditing = on;
+  $('#noteView').style.display = on ? 'none' : 'block';
+  $('#note').style.display = on ? 'block' : 'none';
+  $('#noteSave').classList.toggle('on', on);
+  $('#noteEdit').classList.toggle('editing', on);
+}
+$('#noteEdit').onclick = () => {
+  if (noteEditing) { $('#note').value = $('#noteView').textContent; noteMode(false); return; }   // Stift erneut: verwerfen
+  noteMode(true); $('#note').focus(); fitNote();
+};
 $('#note').oninput = fitNote;
-$('#note').onblur = () => { noteSave(); };   // stilles Zwischenspeichern, Bearbeitung bleibt offen
 $('#noteSave').onclick = async () => {
-  await noteSave();
-  $('#noteView').textContent = $('#note').value; $('#note').style.display = 'none'; $('#noteView').style.display = 'block';
-  $('#noteSave').hidden = true; $('#noteEdit').hidden = false;
+  if (!noteEditing) return;
+  await post('/api/note', {fen: hist[idx].fen, note: $('#note').value});
+  $('#noteView').textContent = $('#note').value; noteMode(false);
 };
 document.addEventListener('keydown', e => {
   if (e.target.tagName === 'TEXTAREA') return;
