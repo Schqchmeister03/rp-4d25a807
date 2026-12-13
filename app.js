@@ -7,6 +7,24 @@ const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 // ------------------------------------------------------------ lokale Daten (statt Server)
 let D = null;                       // entschlüsselte Repertoire-Daten
 const LS = {get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } }, set: (k, v) => localStorage.setItem(k, JSON.stringify(v))};
+function mainSortKey(d, uci) {
+  const m = ((d.explorer && d.explorer.moves) || []).find(x => x.uci === uci);
+  const el = ((d.eval && d.eval.lines) || (d.live && d.live.lines) || []).find(x => x.uci === uci);
+  const ev = el || (m && m.eval);
+  const g = m ? m.white + m.draws + m.black : 0;
+  const sc = g >= 10 ? ((d.turn === 'b' ? m.black : m.white) + m.draws / 2) / g : null;
+  const en = !ev ? null : (ev.mate !== undefined ? (ev.mate > 0 ? 1e6 - ev.mate : -1e6 - ev.mate) : ev.cp);
+  return {sc, en};
+}
+function sortMains(d, list) {
+  const k = new Map(list.map(x => [x, mainSortKey(d, x.uci)]));
+  return [...list].sort((x, y) => {
+    const a = k.get(x), b = k.get(y);
+    if ((a.sc !== null) !== (b.sc !== null)) return a.sc !== null ? -1 : 1;   // Zuege mit Score zuerst
+    if (a.sc !== null) return b.sc - a.sc;
+    return (b.en ?? -Infinity) - (a.en ?? -Infinity);                           // ohne Score: nach Engine
+  });
+}
 function mainStats(d, uci) {
   const m = ((d.explorer && d.explorer.moves) || []).find(x => x.uci === uci);
   const parts = [];
@@ -339,16 +357,13 @@ function renderRepBar(d) {
   const el = $('#repbar');
   let html = '';
   const h = hist[idx], prev = idx > 0 ? hist[idx - 1] : null;
-  if (d.turn === 'w' && d.rep) {
-    html += `<div class="info">★ ${(d.alts||[]).some(a=>a.kind==='haupt')?'Hauptvariante 1':'Hauptvariante'}: <b>${esc(d.rep.san)}</b>${mainStats(d, d.rep.uci)} <button class="small" id="rpPlay">Spielen</button></div>
-      <div class="row" style="display:none"></div>`;
-  }
-  const altsSorted = [...(d.alts || [])].sort((x, y) => (x.kind==='haupt'?0:1) - (y.kind==='haupt'?0:1));
-  let hn = d.rep ? 1 : 0;
-  for (const a of altsSorted) {
-    let lab = a.label || 'Untervariante';
-    if (a.kind==='haupt') { hn++; lab = lab.replace(/^Hauptvariante( \d+)?/, 'Hauptvariante ' + hn).replace(/ \(abgelehnt\)/, ''); }
-    html += `<div class="info ${a.kind==='haupt'?'':'alt'}">${a.kind==='haupt'?'★':'↳'} ${esc(lab)}: <b>${esc(a.san)}</b>${a.kind==='haupt'?mainStats(d, a.uci):(a.why?`<br><span class="muted">${esc(a.why)}</span>`:'')} <button class="small" data-au="${a.uci}">Spielen</button></div>`;
+  const mains = sortMains(d, [...(d.turn === 'w' && d.rep ? [{rep: true, uci: d.rep.uci, san: d.rep.san}] : []), ...(d.alts || []).filter(a => a.kind === 'haupt')]);
+  mains.forEach((a, i) => {
+    const lab = mains.length > 1 ? 'Hauptvariante ' + (i + 1) : 'Hauptvariante';
+    html += `<div class="info">★ ${esc(lab)}: <b>${esc(a.san)}</b>${mainStats(d, a.uci)} <button class="small" ${a.rep ? 'id="rpPlay"' : `data-au="${a.uci}"`}>Spielen</button>${a.rep ? '' : ` <button class="small" data-ad="${a.uci}">✕</button>`}</div>`;
+  });
+  for (const a of (d.alts || []).filter(a => a.kind !== 'haupt')) {
+    html += `<div class="info alt">↳ ${esc(a.label || 'Untervariante')}: <b>${esc(a.san)}</b>${a.why ? `<br><span class="muted">${esc(a.why)}</span>` : ''} <button class="small" data-au="${a.uci}">Spielen</button></div>`;
   }
   if (d.turn === 'w' && !d.rep) {
     html += `<div class="muted">Weiß am Zug · kein Repertoirezug in dieser Stellung.</div>`;
