@@ -327,8 +327,8 @@ function renderRepBar(d) {
   let html = '';
   const h = hist[idx], prev = idx > 0 ? hist[idx - 1] : null;
   if (d.turn === 'w' && d.rep) {
-    html += `<div class="info">★ ${(d.alts||[]).some(a=>a.kind==='haupt')?'Hauptvariante 1':'Hauptvariante'}: <b>${esc(d.rep.san)}</b>${d.rep.why?`<br><span class="muted">${esc(d.rep.why)}</span>`:''}</div>
-      <div class="row"><button class="small" id="rpPlay">Zug spielen</button></div>`;
+    html += `<div class="info">★ ${(d.alts||[]).some(a=>a.kind==='haupt')?'Hauptvariante 1':'Hauptvariante'}: <b>${esc(d.rep.san)}</b>${d.rep.why?`<br><span class="muted">${esc(d.rep.why)}</span>`:''} <button class="small" id="rpPlay">Spielen</button></div>
+      <div class="row" style="display:none"></div>`;
   }
   const altsSorted = [...(d.alts || [])].sort((x, y) => (x.kind==='haupt'?0:1) - (y.kind==='haupt'?0:1));
   let hn = d.rep ? 1 : 0;
