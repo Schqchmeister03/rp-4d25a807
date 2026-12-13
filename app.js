@@ -9,6 +9,17 @@ let D = null;                       // entschlüsselte Repertoire-Daten
 const LS = {get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } }, set: (k, v) => localStorage.setItem(k, JSON.stringify(v))};
 const NU = u => ({e1h1:'e1g1', e1a1:'e1c1', e8h8:'e8g8', e8a8:'e8c8'})[u] || u;
 const sameU = (a, b) => NU(a) === NU(b);
+const AUTO_MIN = 10, AUTO_GAP = 50;   // >= 10 Meisterpartien und Engine max. 50 cp hinter dem Besten
+function autoMains(d) {
+  const moves = (d.explorer && d.explorer.moves) || [];
+  const sg = d.turn === 'b' ? -1 : 1;
+  const val = e => !e ? null : sg * (e.mate !== undefined ? (e.mate > 0 ? 1e5 : -1e5) : e.cp);
+  const lines = (d.eval && d.eval.lines) || (d.live && d.live.lines) || [];
+  const ev = m => { const l = lines.find(x => sameU(x.uci, m.uci)); return val(l || m.eval); };
+  const vals = moves.map(ev).filter(v => v !== null).concat(lines.map(val));
+  const best = vals.length ? Math.max(...vals) : null;
+  return moves.filter(m => (m.white + m.draws + m.black) >= AUTO_MIN && (() => { const v = ev(m); return v === null || best === null || v >= best - AUTO_GAP; })());
+}
 function mainSortKey(d, uci) {
   const m = ((d.explorer && d.explorer.moves) || []).find(x => sameU(x.uci, uci));
   const el = ((d.eval && d.eval.lines) || (d.live && d.live.lines) || []).find(x => sameU(x.uci, uci));
@@ -326,13 +337,14 @@ function renderPos(d) {
   // Explorer
   const ex = d.explorer;
   const tot = ex.white + ex.draws + ex.black;
+  const autoSet = new Set(autoMains(d).map(m => m.uci));
   let rows = '';
   if (ex.error) rows = `<tr><td class="muted">${esc(ex.error)}</td></tr>`;
   for (const m of ex.moves) {
     const g = m.white + m.draws + m.black;
     const pw = Math.round(m.white / g * 100), pd = Math.round(m.draws / g * 100), pb = Math.max(0, 100 - pw - pd);
     const ev = m.eval ? `<span class="chip ${cls(m.eval)}">${fmtEval(m.eval)}</span>` : '';
-    rows += `<tr class="mv" data-u="${m.uci}"><td class="san">${m.in_rep ? '<span class="star">★</span> ' : ''}${esc(m.san)}</td>
+    rows += `<tr class="mv" data-u="${m.uci}"><td class="san">${(m.in_rep || autoSet.has(m.uci)) ? '<span class="star">★</span> ' : ''}${esc(m.san)}</td>
       <td class="n">${fmtN(g)}<br>${tot ? Math.round(g / tot * 100) : 0}%</td>
       <td><div class="bar"><div class="w" style="width:${pw}%">${pw >= 14 ? pw : ''}</div><div class="d" style="width:${pd}%">${pd >= 14 ? pd : ''}</div><div class="b" style="width:${pb}%">${pb >= 14 ? pb : ''}</div></div></td>
       <td class="n" title="Erwarteter Punktwert des Ziehenden">${g >= 10 ? ('Pkt. '+(((fen.split(' ')[1] === 'b' ? m.black : m.white) + m.draws / 2) / g * 100).toFixed(1).replace('.', ',') + ' %') : ''}</td>
@@ -357,7 +369,9 @@ function renderRepBar(d) {
   const el = $('#repbar');
   let html = '';
   const h = hist[idx], prev = idx > 0 ? hist[idx - 1] : null;
-  const mains = sortMains(d, [...(d.turn === 'w' && d.rep ? [{rep: true, uci: d.rep.uci, san: d.rep.san}] : []), ...(d.alts || []).filter(a => a.kind === 'haupt'), ...(d.turn === 'b' ? ((d.explorer && d.explorer.moves) || []).filter(m => m.in_rep).map(m => ({blk: true, uci: m.uci, san: m.san})) : [])]);
+  const base = [...(d.turn === 'w' && d.rep ? [{rep: true, uci: d.rep.uci, san: d.rep.san}] : []), ...(d.alts || []).filter(a => a.kind === 'haupt'), ...(d.turn === 'b' ? ((d.explorer && d.explorer.moves) || []).filter(m => m.in_rep).map(m => ({blk: true, uci: m.uci, san: m.san})) : [])];
+  const extra = autoMains(d).filter(m => !base.some(b => sameU(b.uci, m.uci))).map(m => ({auto: true, uci: m.uci, san: m.san}));
+  const mains = sortMains(d, [...base, ...extra]);
   mains.forEach((a, i) => {
     const lab = mains.length > 1 ? 'Hauptvariante ' + (i + 1) : 'Hauptvariante';
     html += `<div class="info">★ ${esc(lab)}: <b>${esc(a.san)}</b>${mainStats(d, a.uci)} <button class="small" ${a.rep ? 'id="rpPlay"' : `data-au="${a.uci}"`}>Spielen</button></div>`;
