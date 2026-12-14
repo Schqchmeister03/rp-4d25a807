@@ -31,7 +31,16 @@ function autoMains(d) {
   const vals = moves.map(ev).filter(v => v !== null).concat(lines.map(val));
   const best = vals.length ? Math.max(...vals) : null;
   const side = (d.alts || []).filter(x => x.kind !== 'haupt');   // bewusst als Nebenvariante/widerlegt markiert
-  return moves.filter(m => !side.some(x => sameU(x.uci, m.uci)) && (m.white + m.draws + m.black) >= AUTO_MIN && (() => { const v = ev(m); return v === null || best === null || v >= best - AUTO_GAP; })());
+  const open = best !== null && Math.abs(best) < 100;             // Eröffnung nicht vorbei (|Eval| < 1,00)
+  const inGap = v => v !== null && best !== null && v >= best - AUTO_GAP;
+  const ok = m => !side.some(x => sameU(x.uci, m.uci)) && (((m.white + m.draws + m.black) >= AUTO_MIN && (ev(m) === null || best === null || inGap(ev(m)))) || (open && inGap(ev(m))));
+  const out = moves.filter(ok);
+  if (open) for (const l of lines) {   // Enginezüge in der 0,3-Range auch ohne Meisterpartien
+    if (!inGap(val(l)) || out.some(x => sameU(x.uci, l.uci)) || moves.some(x => sameU(x.uci, l.uci)) || side.some(x => sameU(x.uci, l.uci))) continue;
+    const san = Array.isArray(l.san) ? l.san[0] : String(l.san || l.uci).split(' ').pop().replace(/^\d+\.+/, '');
+    out.push({uci: l.uci, san: String(san).replace(/^\d+\.+/, ''), white: 0, draws: 0, black: 0});
+  }
+  return out;
 }
 function mainSortKey(d, uci) {
   const m = ((d.explorer && d.explorer.moves) || []).find(x => sameU(x.uci, uci));
