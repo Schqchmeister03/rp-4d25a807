@@ -62,7 +62,7 @@ function mainSortKey(d, uci) {
 }
 function sortMains(d, list) {
   const k = new Map(list.map(x => [x, mainSortKey(d, x.uci)]));
-  const blackByEngine = d.turn === 'b' && noMasters(d);
+  const blackByEngine = d.turn === 'b';
   return [...list].sort((x, y) => {
     const a = k.get(x), b = k.get(y);
     if ((a.sc !== null) !== (b.sc !== null)) return a.sc !== null ? -1 : 1;   // Zuege mit Score zuerst
