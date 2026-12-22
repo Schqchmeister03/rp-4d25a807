@@ -22,6 +22,15 @@ function gapOk(d, uci) {   // Engine max. AUTO_GAP cp hinter dem Besten (Sicht d
   const v = m ? ev(m) : null;
   return v === null || best === null || v >= best - AUTO_GAP;
 }
+// Ohne Meisterzug mit >=10 Partien (Nutzerregel): Weiss-Zug unter 0,00 ist keine Hauptvariante; Schwarz nach Guenstigkeit fuer Schwarz sortiert.
+function noMasters(d) { return !((d.explorer && d.explorer.moves) || []).some(m => m.white + m.draws + m.black >= 10); }
+function whiteCut(d, uci) {
+  if (d.turn !== 'w' || !noMasters(d)) return false;
+  const l = ((d.eval && d.eval.lines) || (d.live && d.live.lines) || []).find(x => sameU(x.uci, uci));
+  const m = ((d.explorer && d.explorer.moves) || []).find(x => sameU(x.uci, uci));
+  const e = l || (m && m.eval);
+  return !!e && (e.mate !== undefined ? e.mate < 0 : e.cp < 0);
+}
 function autoMains(d) {
   const moves = (d.explorer && d.explorer.moves) || [];
   const sg = d.turn === 'b' ? -1 : 1;
@@ -40,7 +49,7 @@ function autoMains(d) {
     const san = Array.isArray(l.san) ? l.san[0] : String(l.san || l.uci).split(' ').pop().replace(/^\d+\.+/, '');
     out.push({uci: l.uci, san: String(san).replace(/^\d+\.+/, ''), white: 0, draws: 0, black: 0});
   }
-  return out;
+  return out.filter(m => !whiteCut(d, m.uci));
 }
 function mainSortKey(d, uci) {
   const m = ((d.explorer && d.explorer.moves) || []).find(x => sameU(x.uci, uci));
@@ -53,10 +62,12 @@ function mainSortKey(d, uci) {
 }
 function sortMains(d, list) {
   const k = new Map(list.map(x => [x, mainSortKey(d, x.uci)]));
+  const blackByEngine = d.turn === 'b' && noMasters(d);
   return [...list].sort((x, y) => {
     const a = k.get(x), b = k.get(y);
     if ((a.sc !== null) !== (b.sc !== null)) return a.sc !== null ? -1 : 1;   // Zuege mit Score zuerst
     if (a.sc !== null) return b.sc - a.sc;
+    if (blackByEngine) return (a.en ?? Infinity) - (b.en ?? Infinity);         // Schwarz: kleinster Wert zuerst
     return (b.en ?? -Infinity) - (a.en ?? -Infinity);                           // ohne Score: nach Engine
   });
 }
@@ -366,7 +377,7 @@ function renderPos(d) {
     const g = m.white + m.draws + m.black;
     const pw = Math.round(m.white / g * 100), pd = Math.round(m.draws / g * 100), pb = Math.max(0, 100 - pw - pd);
     const ev = m.eval ? `<span class="chip ${cls(m.eval)}">${fmtEval(m.eval)}</span>` : '';
-    rows += `<tr class="mv" data-u="${m.uci}"><td class="san">${((m.in_rep && (d.turn !== 'b' || gapOk(d, m.uci))) || autoSet.has(m.uci)) ? '<span class="star">★</span> ' : ''}${esc(m.san)}</td>
+    rows += `<tr class="mv" data-u="${m.uci}"><td class="san">${((m.in_rep && (d.turn !== 'b' || gapOk(d, m.uci))) || autoSet.has(m.uci)) && !whiteCut(d, m.uci) ? '<span class="star">★</span> ' : ''}${esc(m.san)}</td>
       <td class="n">${fmtN(g)}<br>${tot ? Math.round(g / tot * 100) : 0}%</td>
       <td><div class="bar"><div class="w" style="width:${pw}%">${pw >= 14 ? pw : ''}</div><div class="d" style="width:${pd}%">${pd >= 14 ? pd : ''}</div><div class="b" style="width:${pb}%">${pb >= 14 ? pb : ''}</div></div></td>
       <td class="n" title="Erwarteter Punktwert des Ziehenden">${g >= 10 ? ('Pkt. '+(((fen.split(' ')[1] === 'b' ? m.black : m.white) + m.draws / 2) / g * 100).toFixed(1).replace('.', ',') + ' %') : ''}</td>
@@ -393,7 +404,7 @@ function renderRepBar(d) {
   const h = hist[idx], prev = idx > 0 ? hist[idx - 1] : null;
   const base = [...(d.turn === 'w' && d.rep ? [{rep: true, uci: d.rep.uci, san: d.rep.san}] : []), ...(d.alts || []).filter(a => a.kind === 'haupt'), ...(d.turn === 'b' ? ((d.explorer && d.explorer.moves) || []).filter(m => m.in_rep && gapOk(d, m.uci)).map(m => ({blk: true, uci: m.uci, san: m.san})) : [])];
   const extra = autoMains(d).filter(m => !base.some(b => sameU(b.uci, m.uci))).map(m => ({auto: true, uci: m.uci, san: m.san}));
-  const mains = sortMains(d, [...base, ...extra]);
+  const mains = sortMains(d, [...base, ...extra].filter(m => !whiteCut(d, m.uci)));
   mains.forEach((a, i) => {
     const lab = mains.length > 1 ? 'Hauptvariante ' + (i + 1) : 'Hauptvariante';
     html += `<div class="info">★ ${esc(lab)}: <b>${esc(a.san)}</b>${mainStats(d, a.uci)} <button class="small" ${a.rep ? 'id="rpPlay"' : `data-au="${a.uci}"`}>Spielen</button></div>`;
