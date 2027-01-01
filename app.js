@@ -395,11 +395,49 @@ function renderPos(d) {
   const shapes = [];
   if (d.turn === 'w' && d.rep) shapes.push({orig: d.rep.uci.slice(0, 2), dest: d.rep.uci.slice(2, 4), brush: 'green'});
   for (const a of (d.alts || [])) shapes.push({orig: a.uci.slice(0, 2), dest: a.uci.slice(2, 4), brush: a.kind === 'haupt' ? 'green' : 'blue'});
-  cg.set({drawable: {autoShapes: shapes}});
+  cg.set({drawable: {autoShapes: openingOver(d) ? [] : shapes}});
 }
 
+// Ende der Eröffnung: jede Seite hat einmal im Partieverlauf entwickelt (Leichtfiguren/Dame weg, Türme verbunden) oder |Eval| >= 1,00
+function sideDone(ch, c) {
+  const r = c === 'w' ? '1' : '8', at = s => ch.get(s);
+  for (const [f, t] of [['b', 'n'], ['g', 'n'], ['c', 'b'], ['f', 'b'], ['d', 'q']]) { const p = at(f + r); if (p && p.color === c && p.type === t) return false; }
+  const rooks = [];
+  for (const row of ch.board()) for (const p of row) if (p && p.color === c && p.type === 'r') rooks.push(p.square);
+  if (rooks.length < 2) return true;
+  const [a, b] = rooks;
+  if (a[1] !== b[1]) return false;
+  const x = a.charCodeAt(0), y = b.charCodeAt(0);
+  for (let i = Math.min(x, y) + 1; i < Math.max(x, y); i++) if (at(String.fromCharCode(i) + a[1])) return false;
+  return true;
+}
+function devLatch(extraFen) {
+  let w = false, b = false;
+  for (const f of [...hist.slice(0, idx + 1).map(h => h.fen), ...(extraFen ? [extraFen] : [])]) {
+    const ch = new Chess(f); w = w || sideDone(ch, 'w'); b = b || sideDone(ch, 'b');
+  }
+  return w && b;
+}
+const decided = e => !!e && (e.mate !== undefined || Math.abs(e.cp) >= 100);
+const openingOver = d => devLatch() || decided(((d.eval && d.eval.lines) || [])[0]);
+function endsOpening(d, uci) {
+  const ch = new Chess(hist[idx].fen);
+  try { ch.move({from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || 'q'}); } catch (e) { return false; }
+  const l = ((d.eval && d.eval.lines) || []).find(x => sameU(x.uci, uci));
+  return devLatch(ch.fen()) || decided(l);
+}
+// Zweitbester Zug (auch mehr als 0,30 schlechter), wenn der Hauptzug die Eröffnung beendet
+function secondMove(d, mains) {
+  const shown = [...mains, ...(d.alts || [])];
+  if (shown.length !== 1 || !endsOpening(d, shown[0].uci)) return null;
+  const l = ((d.eval && d.eval.lines) || []).find(x => !sameU(x.uci, shown[0].uci));
+  if (!l) return null;
+  const san = Array.isArray(l.san) ? l.san[0] : String(l.san).split(' ')[0];
+  return {uci: l.uci, san};
+}
 function renderRepBar(d) {
   const el = $('#repbar');
+  if (openingOver(d)) { el.innerHTML = '<div class="muted">Ende der Eröffnung</div>'; return; }
   let html = '';
   const h = hist[idx], prev = idx > 0 ? hist[idx - 1] : null;
   const base = [...(d.turn === 'w' && d.rep ? [{rep: true, uci: d.rep.uci, san: d.rep.san}] : []), ...(d.alts || []).filter(a => a.kind === 'haupt'), ...(d.turn === 'b' ? ((d.explorer && d.explorer.moves) || []).filter(m => m.in_rep && gapOk(d, m.uci)).map(m => ({blk: true, uci: m.uci, san: m.san})) : [])];
@@ -409,6 +447,8 @@ function renderRepBar(d) {
     const lab = mains.length > 1 ? 'Hauptvariante ' + (i + 1) : 'Hauptvariante';
     html += `<div class="info">★ ${esc(lab)}: <b>${esc(a.san)}</b>${mainStats(d, a.uci)} <button class="small" ${a.rep ? 'id="rpPlay"' : `data-au="${a.uci}"`}>Spielen</button></div>`;
   });
+  const sm = secondMove(d, mains);
+  if (sm) html += `<div class="info alt">↳ Zweitbester Zug: <b>${esc(sm.san)}</b>${mainStats(d, sm.uci)} <button class="small" data-au="${sm.uci}">Spielen</button></div>`;
   for (const a of (d.alts || []).filter(a => a.kind !== 'haupt')) {
     html += `<div class="info alt">↳ ${esc(a.label || 'Untervariante')}: <b>${esc(a.san)}</b>${a.why ? `<br><span class="muted">${esc(a.why)}</span>` : ''} <button class="small" data-au="${a.uci}">Spielen</button></div>`;
   }
